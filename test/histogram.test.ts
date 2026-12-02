@@ -25,10 +25,31 @@ describe("histogramsFromRgba", () => {
   it("bins linear light in Linear mode, as GIMP's histogram follows the TRC", () => {
     const h = histogramsFromRgba(Uint8ClampedArray.from([188, 0, 255, 255]), 1, 1, true);
     expect(Math.round(decodePerceptual(188 / 255) * 255)).toBe(128);
-    expect(h.red[128]).toBe(1);
+    expect(h.red[128]).toBeGreaterThan(0.5);
+    expect(total(h.red)).toBeCloseTo(1, 12);
+    expect(h.red.findIndex((v) => v > 0)).toBeGreaterThanOrEqual(127);
+    expect(Array.from(h.red).slice(130).every((v) => v === 0)).toBe(true);
     expect(h.green[0]).toBe(1);
-    expect(h.blue[255]).toBe(1);
-    expect(h.value[255]).toBe(1);
+    expect(h.blue[254] + h.blue[255]).toBeCloseTo(1, 12);
+    expect(h.blue[255]).toBeGreaterThan(0);
+    expect(total(h.value)).toBeCloseTo(1, 12);
+  });
+
+  it("leaves no empty bins in Linear mode across a smooth gradient: each 8-bit value spreads over the linear bins it stands for", () => {
+    const data = new Uint8ClampedArray(256 * 4);
+    for (let v = 0; v < 256; v++) data.set([v, v, v, 255], v * 4);
+    const h = histogramsFromRgba(data, 256, 1, true);
+    for (const bins of [h.red, h.green, h.blue, h.value]) {
+      expect(total(bins)).toBeCloseTo(256, 9);
+      for (let i = 0; i < BINS; i++) expect(bins[i]).toBeGreaterThan(0);
+    }
+  });
+
+  it("keeps Perceptual bins whole, one per 8-bit value", () => {
+    const data = new Uint8ClampedArray(256 * 4);
+    for (let v = 0; v < 256; v++) data.set([v, v, v, 255], v * 4);
+    const h = histogramsFromRgba(data, 256, 1, false);
+    expect(Array.from(h.value)).toEqual(new Array(BINS).fill(1));
   });
 });
 

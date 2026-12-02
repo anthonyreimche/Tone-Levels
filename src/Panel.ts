@@ -1,14 +1,15 @@
 // The Develop panel: GIMP's Levels dialogue in the right rail. Handle drags
 // write the bag live and commit on release; a field writes nothing while it is
 // typed in and applies its clamped value on Enter or blur, once, with one
-// commit; buttons, toggles and the mode switch commit at once. A field shows
-// what is typed until it applies, because the bag only ever holds the clamped
-// value and a controlled number input rewrites its text to the prop.
+// commit, or drops it on Escape; buttons, toggles and the mode switch commit
+// at once. A field shows what is typed until it applies, because the bag only
+// ever holds the clamped value and a controlled number input rewrites its text
+// to the prop.
 //
 // It edits whatever useParamScope hands it: the photo's bag in the dock, a
-// mask's in the Masking panel's Adjust tab. The histogram, the eyedroppers and
-// Auto Input Levels measure the photo before its own Levels, so they show only
-// in the dock.
+// mask's in the Masking panel's Adjust tab. The histogram (with its scale
+// switch), the eyedroppers and Auto Input Levels measure the photo before any
+// Levels, its masks' included, so they show only in the dock.
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { GradientBar, HandleBar, HistogramView, inputBarGradient, outputBarGradient } from "./Bars";
@@ -31,7 +32,6 @@ import { store } from "./store";
 
 const CHANNEL_LABEL: Record<Channel, string> = { value: "Value", red: "Red", green: "Green", blue: "Blue" };
 const POINT_FILL: Record<PickPoint, string> = { black: "#000000", grey: "#808080", white: "#ffffff" };
-const POINT_LABEL: Record<PickPoint, string> = { black: "Black", grey: "Grey", white: "White" };
 const PICK_TITLE: Record<PickScope, Record<PickPoint, string>> = {
   channel: {
     black: "Pick black point for the selected channel",
@@ -45,20 +45,66 @@ const PICK_TITLE: Record<PickScope, Record<PickPoint, string>> = {
   },
 };
 
-/** A number typed into a field and not yet applied. The ref outlives a render,
+/** Text typed into a field and not yet applied. The ref outlives a render,
  *  so an Enter and the blur that follows it cannot apply it twice. */
 interface TypedEdit {
   readonly label: string;
-  readonly value: number;
+  readonly text: string;
   readonly set: (c: ChannelLevels, v: number) => ChannelLevels;
 }
 
 const asChannel = (v: string): Channel => CHANNELS.find((c) => c === v) ?? "value";
 const shown = (v: number) => Math.round(v * DISPLAY_SCALE * 10) / 10;
 
+/** A typed number, with a decimal comma taken as a point; null for text that
+ *  isn't one, such as a lone minus sign mid-typing. */
+function parseTyped(text: string): number | null {
+  const trimmed = text.trim();
+  const n = Number(trimmed.replace(",", "."));
+  return trimmed !== "" && Number.isFinite(n) ? n : null;
+}
+
+/** A step up or down to the next multiple of `step`, as a number field's
+ *  arrow keys take it; toFixed keeps 0.87 / 0.01 from landing a hair under 87. */
+function stepped(from: number, step: number, up: boolean): number {
+  const steps = Number((from / step).toFixed(6));
+  const next = up ? Math.floor(steps) + 1 : Math.ceil(steps) - 1;
+  return Number((next * step).toFixed(2));
+}
+
+/** Text in Afacad's widths of a "0", which every digit takes; the point and
+ *  the minus sign are narrower. */
+const textChars = (text: string) => [...text].reduce((n, c) => n + (c === "." ? 0.5 : c === "-" ? 0.7 : 1), 0);
+
+/** The widest value of the 0–255 range at a tenth, "255.5". */
+const RANGE_CHARS = textChars("255.5");
+/** Room after the text for the caret. */
+const CARET_CHARS = 0.5;
+/** Core's value boxes' inset either side, rather than the kit field's 8 px:
+ *  three fields then fit the narrowest dock under Larger text. */
+const FIELD_PAD = 4;
+/** The three-field row's gap: the narrowest mask card under Larger text
+ *  leaves its fields 140 px, where a 4 px gap would leave each short of "255.5". */
+const INPUT_ROW_GAP = 2;
+
+/** One width for every field, as core's value boxes keep, so a drag never
+ *  resizes them: the whole 0–255 range at a tenth, widened only for a value
+ *  past it. In character widths, which follow the field's own type, Larger
+ *  text included, plus its padding. The fields shrink to share a row too
+ *  narrow for it, so no value pushes the row past the panel; an ordinary
+ *  value still fits the narrowest. */
+export function fieldWidth(texts: readonly string[]): string {
+  const chars = Math.max(RANGE_CHARS, ...texts.map(textChars)) + CARET_CHARS;
+  return `calc(${Math.round(chars * 10) / 10}ch + ${2 * FIELD_PAD}px)`;
+}
+
+const FIELD_LABELS = ["Low input", "Gamma", "High input", "Low output", "High output"] as const;
+type FieldLabel = (typeof FIELD_LABELS)[number];
+
 export function LevelsPanel() {
   const { useEffect, useMemo, useRef, useState } = api().react;
-  const { Button, NumberInput, Row, Section, SegmentedControl, Select, Stack, Toggle, tokens } = api().ui;
+  const { Button, Row, Section, SegmentedControl, Select, Stack, TextInput, Toggle, tokens } = api().ui;
+  const { AutoButton, PickerIcon } = api().components;
   const dev = api().stores.useDevelopStore;
   const scope = api().develop.useParamScope();
   const inMask = scope.maskId !== null;
@@ -71,7 +117,7 @@ export function LevelsPanel() {
   const picking = store()((s) => s.picking);
   const holdsPickDrag = api().develop.usePickDragHeld();
   const typed = useRef<TypedEdit | null>(null);
-  const [draft, setDraft] = useState<{ label: string; value: number } | null>(null);
+  const [draft, setDraft] = useState<{ label: string; text: string } | null>(null);
   const [heldAxis, setHeldAxis] = useState<Range | null>(null);
 
   useEffect(() => (inMask ? undefined : startLiveSampler()), [inMask]);
@@ -107,26 +153,64 @@ export function LevelsPanel() {
     if (edit?.label !== label) return;
     typed.current = null;
     setDraft(null);
-    editChannel((c) => edit.set(c, edit.value));
+    const value = parseTyped(edit.text);
+    if (value === null) return;
+    editChannel((c) => edit.set(c, value));
     commit(label.toLowerCase());
   };
 
-  const field = (label: string, value: number, step: number, set: TypedEdit["set"]) =>
-    h(NumberInput, {
+  const fieldValues: Record<FieldLabel, number> = {
+    "Low input": shown(ch.lowInput),
+    Gamma: Math.round(ch.gamma * 100) / 100,
+    "High input": shown(ch.highInput),
+    "Low output": shown(ch.lowOutput),
+    "High output": shown(ch.highOutput),
+  };
+  const fieldText = (label: FieldLabel) => (draft?.label === label ? draft.text : String(fieldValues[label]));
+  const width = fieldWidth(FIELD_LABELS.map(fieldText));
+
+  // A text field, as core's value boxes are: a number field's spinner keeps
+  // its room even while hidden and covers the value while focused.
+  const field = (label: FieldLabel, step: number, set: TypedEdit["set"]) => {
+    const type = (text: string) => {
+      typed.current = { label, text, set };
+      setDraft({ label, text });
+    };
+    return h(TextInput, {
       "aria-label": label,
       title: label,
-      value: draft?.label === label ? draft.value : value,
-      step,
-      width: "52px",
-      onChange: (v: number) => {
-        typed.current = { label, value: v, set };
-        setDraft({ label, value: v });
+      inputMode: "decimal",
+      value: fieldText(label),
+      "data-own-escape": "",
+      style: {
+        width,
+        flex: "0 1 auto",
+        minWidth: 0,
+        padding: FIELD_PAD,
+        // Only a value past the range can be clipped; an ordinary one a hair
+        // over its room would lose a digit to the mark.
+        textOverflow: textChars(fieldText(label)) > RANGE_CHARS ? "ellipsis" : undefined,
       },
+      onChange: type,
       onBlur: () => settleField(label),
       onKeyDown: (e: ReactKeyboardEvent<HTMLInputElement>) => {
         if (e.key === "Enter") settleField(label);
+        else if (e.key === "Escape") {
+          // Ancestors' handlers stay off it, as data-own-escape keeps core's.
+          e.stopPropagation();
+          typed.current = null;
+          setDraft(null);
+          e.currentTarget.blur();
+        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          // From the ref: a held key repeats faster than the draft renders.
+          const text = typed.current?.label === label ? typed.current.text : fieldText(label);
+          const from = parseTyped(text) ?? fieldValues[label];
+          type(String(stepped(from, step, e.key === "ArrowUp")));
+        }
       },
     });
+  };
 
   const swatch = (point: PickPoint) =>
     h("span", {
@@ -134,14 +218,12 @@ export function LevelsPanel() {
         display: "inline-block",
         width: 9,
         height: 9,
-        marginRight: 4,
-        verticalAlign: "-1px",
         background: POINT_FILL[point],
         border: `1px solid ${tokens.border}`,
       },
     });
 
-  const pickButton = (point: PickPoint, scope: PickScope, label?: string) => {
+  const pickButton = (point: PickPoint, scope: PickScope) => {
     const armed = picking?.point === point && picking.scope === scope;
     return h(
       Button,
@@ -153,8 +235,7 @@ export function LevelsPanel() {
         "aria-label": PICK_TITLE[scope][point],
         onClick: () => store().getState().setPicking(armed ? null : { point, scope }),
       },
-      swatch(point),
-      label ?? null,
+      h(Row, { gap: 4, align: "center" }, h(PickerIcon, { size: 12 }), swatch(point)),
     );
   };
 
@@ -175,11 +256,13 @@ export function LevelsPanel() {
   };
 
   const gutter = (...children: (ReturnType<typeof h> | null)[]) =>
-    h("div", { style: { padding: "0 5px", display: "flex", flexDirection: "column", gap: 2 } }, ...children);
+    h(Stack, { gap: 2, style: { padding: "0 5px" } }, ...children);
 
+  // Inset as the core panels are in the dock; a mask's card insets its own.
   return h(
     Stack,
-    { gap: 10, style: { padding: "6px 8px 8px" } },
+    { gap: 6, style: inMask ? undefined : { padding: 12 } },
+    inMask ? null : h(AutoButton, { title: "Auto input levels for all channels", disabled: !photoId, onClick: () => void autoLevels() }),
     h(
       Row,
       { gap: 6 },
@@ -203,43 +286,43 @@ export function LevelsPanel() {
             commit("reset channel");
           },
         },
-        "Reset Channel",
+        // One word: "Reset Channel" squeezed the Channel select to its first
+        // letter in a narrow dock under Larger text, and wrapped.
+        "Reset",
       ),
     ),
-    h(
-      Row,
-      { gap: 6 },
-      h(
-        "div",
-        { style: { flex: "1 1 auto" } },
-        h(SegmentedControl, {
-          size: "sm",
-          value: p.linear ? "linear" : "perceptual",
-          options: [
-            { value: "perceptual", label: "Perceptual", title: "Work on display-encoded values" },
-            { value: "linear", label: "Linear", title: "Work on linear light" },
-          ],
-          onChange: (v: string) => {
-            const linear = v === "linear";
-            if (linear === live().linear) return;
-            apply({ ...live(), linear });
-            commit(linear ? "linear" : "perceptual");
-          },
-        }),
-      ),
-      h(SegmentedControl, {
-        size: "sm",
-        value: scale,
-        options: [
-          { value: "linear", label: "Lin", title: "Linear histogram" },
-          { value: "log", label: "Log", title: "Logarithmic histogram" },
-        ],
-        onChange: (v: string) => store().getState().setScale(v === "log" ? "log" : "linear"),
-      }),
-    ),
+    h(SegmentedControl, {
+      size: "sm",
+      value: p.linear ? "linear" : "perceptual",
+      options: [
+        { value: "perceptual", label: "Perceptual", title: "Work on display-encoded values" },
+        { value: "linear", label: "Linear", title: "Work on linear light" },
+      ],
+      onChange: (v: string) => {
+        const linear = v === "linear";
+        if (linear === live().linear) return;
+        apply({ ...live(), linear });
+        commit(linear ? "linear" : "perceptual");
+      },
+    }),
     h(
       Section,
-      { title: "Input Levels" },
+      {
+        title: "Input Levels",
+        // The histogram's own scale, over it; beside Perceptual and Linear it
+        // took a row of its own in a narrow dock.
+        right: inMask
+          ? undefined
+          : h(SegmentedControl, {
+              size: "sm",
+              value: scale,
+              options: [
+                { value: "linear", label: "Lin", title: "Linear histogram" },
+                { value: "log", label: "Log", title: "Logarithmic histogram" },
+              ],
+              onChange: (v: string) => store().getState().setScale(v === "log" ? "log" : "linear"),
+            }),
+      },
       gutter(
         inMask ? null : h(HistogramView, { bins: hist ? hist[channel] : null, scale, channel, axis }),
         h(GradientBar, { background: inputBarGradient(p, channel, axis), label: "Input levels" }),
@@ -259,21 +342,13 @@ export function LevelsPanel() {
       ),
       h(
         Row,
-        { gap: 4, justify: "space-between" },
-        h(
-          Row,
-          { gap: 2 },
-          inMask ? null : pickButton("black", "channel"),
-          field("Low input", shown(ch.lowInput), 1, (c, v) => ({ ...c, lowInput: clamp(v / DISPLAY_SCALE, range.min, c.highInput) })),
-        ),
-        field("Gamma", Math.round(ch.gamma * 100) / 100, 0.01, (c, v) => ({ ...c, gamma: clamp(v, GAMMA_MIN, GAMMA_MAX) })),
-        h(
-          Row,
-          { gap: 2 },
-          field("High input", shown(ch.highInput), 1, (c, v) => ({ ...c, highInput: clamp(v / DISPLAY_SCALE, c.lowInput, range.max) })),
-          inMask ? null : pickButton("white", "channel"),
-        ),
+        { gap: INPUT_ROW_GAP, justify: "space-between" },
+        field("Low input", 1, (c, v) => ({ ...c, lowInput: clamp(v / DISPLAY_SCALE, range.min, c.highInput) })),
+        field("Gamma", 0.01, (c, v) => ({ ...c, gamma: clamp(v, GAMMA_MIN, GAMMA_MAX) })),
+        field("High input", 1, (c, v) => ({ ...c, highInput: clamp(v / DISPLAY_SCALE, c.lowInput, range.max) })),
       ),
+      // Beside the fields or Clamp input the eyedroppers would wrap a narrow dock.
+      inMask ? null : h(Row, { gap: 4, justify: "space-between" }, pickButton("black", "channel"), pickButton("white", "channel")),
       h(Toggle, {
         checked: p.clampInput,
         label: "Clamp input",
@@ -298,8 +373,8 @@ export function LevelsPanel() {
       h(
         Row,
         { gap: 4, justify: "space-between" },
-        field("Low output", shown(ch.lowOutput), 1, (c, v) => ({ ...c, lowOutput: clamp(v / DISPLAY_SCALE, 0, 1) })),
-        field("High output", shown(ch.highOutput), 1, (c, v) => ({ ...c, highOutput: clamp(v / DISPLAY_SCALE, 0, 1) })),
+        field("Low output", 1, (c, v) => ({ ...c, lowOutput: clamp(v / DISPLAY_SCALE, 0, 1) })),
+        field("High output", 1, (c, v) => ({ ...c, highOutput: clamp(v / DISPLAY_SCALE, 0, 1) })),
       ),
       h(Toggle, {
         checked: p.clampOutput,
@@ -313,12 +388,8 @@ export function LevelsPanel() {
     inMask ? null : h(
       Section,
       { title: "All Channels" },
-      h(
-        Button,
-        { size: "sm", full: true, title: "Adjust levels for all channels automatically", onClick: () => void autoLevels() },
-        "Auto Input Levels",
-      ),
-      h(Row, { gap: 4 }, pickButton("black", "all", POINT_LABEL.black), pickButton("grey", "all", POINT_LABEL.grey), pickButton("white", "all", POINT_LABEL.white)),
+      // Named in their tooltips: three words would wrap a narrow dock.
+      h(Row, { gap: 4, justify: "space-between" }, pickButton("black", "all"), pickButton("grey", "all"), pickButton("white", "all")),
     ),
   );
 }

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CAPTURE_THROTTLE_MS,
   capturePreLevels,
+  capturePreLevelsFloat,
   capturePreLevelsFrame,
   measurePreLevels,
   measureSignature,
@@ -23,7 +24,7 @@ import {
 } from "../src/capture";
 import { qualified, resetPatch } from "../src/params";
 import { initRuntime } from "../src/runtime";
-import type { DevelopParams, DevelopStoreState, StoreApi } from "../src/safelight";
+import type { DevelopParams, DevelopStoreState, FloatFrame, StoreApi } from "../src/safelight";
 import type { MeasureSignature, MeasuredFrame, Readback } from "../src/store";
 import { fakeApi, fakeBitmap } from "./support/fake-api";
 
@@ -81,6 +82,48 @@ describe("capturePreLevels", () => {
     await capturePreLevels();
     expect(rig.captures).toEqual([resetPatch()]);
     expect(rig.measures).toEqual([]);
+  });
+});
+
+describe("a mask that carries its own Levels", () => {
+  // Masks are core's develop params, opaque to the extension: plain objects stand in.
+  const withMasks = (masks: unknown[]) => ({ masks }) as Record<string, unknown> as DevelopParams;
+  const levelsMask = { id: "m1", opacity: 100, bag: { [qualified("valueLowOutput")]: 0.5, "other.stage.amount": 0.3 } };
+  const otherMask = { id: "m2", opacity: 100, bag: { "other.stage.amount": 0.2 } };
+  const float = async (): Promise<FloatFrame> => ({
+    data: new Float32Array(16),
+    width: 2,
+    height: 2,
+    space: { encoding: "perceptual", primaries: "rec709" },
+    point: "pre-output",
+  });
+
+  it("is rendered with that mask's Levels at their defaults by the pickers, both captures, and the measure", async () => {
+    const rig = fakeApi({}, async () => fakeBitmap(), float);
+    const params = withMasks([levelsMask, otherMask]);
+    rig.develop.setState({ params });
+    initRuntime(rig.api);
+    await capturePreLevels();
+    await capturePreLevelsFloat(false);
+    await measurePreLevels();
+    expect(rig.renderedParams).toHaveLength(3);
+    for (const rendered of rig.renderedParams) {
+      expect(rendered.masks).toEqual([{ ...levelsMask, bag: { ...levelsMask.bag, ...resetPatch() } }, otherMask]);
+    }
+    expect(params.masks).toEqual([levelsMask, otherMask]);
+    expect(levelsMask.bag[qualified("valueLowOutput")]).toBe(0.5);
+  });
+
+  it("hands params whose masks carry no Levels to core as they are", async () => {
+    const rig = fakeApi({}, async () => fakeBitmap(), float);
+    const params = withMasks([otherMask]);
+    rig.develop.setState({ params });
+    initRuntime(rig.api);
+    await capturePreLevels();
+    await capturePreLevelsFloat(true);
+    await measurePreLevels();
+    expect(rig.renderedParams).toEqual([params, params, params]);
+    expect(rig.renderedParams.every((p) => p === params)).toBe(true);
   });
 });
 

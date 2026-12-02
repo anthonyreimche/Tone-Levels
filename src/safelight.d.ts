@@ -3,7 +3,7 @@
 // src/state/develop-store.ts. Extensions are standalone bundles, so the host's
 // source is not on the type path; React types come from @types/react (dev only).
 
-import type { ComponentType, CSSProperties, FocusEvent, KeyboardEvent, ReactNode } from "react";
+import type { ComponentType, CSSProperties, FocusEvent, HTMLAttributes, KeyboardEvent, ReactNode } from "react";
 
 export interface StoreApi<T> {
   (): T;
@@ -90,6 +90,10 @@ export interface ProcessingStageContribution {
    *  mask's values, blended by its coverage (Safelight 3.1.0, process version 2
    *  photos). */
   mask?: { maskable: true };
+  /** Leaves the stage out of a photo's build while every listed uniform holds
+   *  its value; the stage must render exactly as without it then (Safelight
+   *  3.2.1; older builds ignore it). */
+  dormantWhen?: Readonly<Record<string, number | number[] | boolean>>;
 }
 
 export interface PanelContribution {
@@ -196,16 +200,17 @@ export interface ToggleProps {
   ariaLabel?: string;
 }
 
-export interface NumberInputProps {
-  value: number;
-  onChange(value: number): void;
-  width?: string;
-  min?: number;
-  max?: number;
-  step?: number;
+export interface TextInputProps {
+  value: string;
+  onChange(value: string): void;
+  style?: CSSProperties;
+  inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
   disabled?: boolean;
   title?: string;
   "aria-label"?: string;
+  /** Keeps core's global Escape handler off the field, so its own Escape can
+   *  drop what was typed; core's value boxes carry it. Read since 3.2.0. */
+  "data-own-escape"?: string;
   onBlur?(e: FocusEvent<HTMLInputElement>): void;
   onKeyDown?(e: KeyboardEvent<HTMLInputElement>): void;
 }
@@ -236,11 +241,29 @@ export interface UiKit {
   Select: ComponentType<SelectProps>;
   SegmentedControl: ComponentType<SegmentedControlProps>;
   Toggle: ComponentType<ToggleProps>;
-  NumberInput: ComponentType<NumberInputProps>;
+  TextInput: ComponentType<TextInputProps>;
   Section: ComponentType<SectionProps>;
   Row: ComponentType<RowProps>;
   Stack: ComponentType<StackProps>;
   tokens: Readonly<Record<string, string>>;
+}
+
+export interface AutoButtonProps {
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+}
+
+export interface PickerIconProps {
+  size?: number;
+}
+
+/** Core's shared panel components (Safelight 3.2.0). */
+export interface Components {
+  /** The panels' "Auto" control. */
+  AutoButton: ComponentType<AutoButtonProps>;
+  /** The eyedropper glyph pickers carry. */
+  PickerIcon: ComponentType<PickerIconProps>;
 }
 
 export interface SafelightAPI {
@@ -251,6 +274,7 @@ export interface SafelightAPI {
   unregisterProcessingStage(id: string): void;
   registerPanel(c: PanelContribution): void;
   ui: UiKit;
+  components: Components;
   stores: {
     create<T>(init: StateCreator<T>): StoreApi<T>;
     useDevelopStore: StoreApi<DevelopStoreState>;

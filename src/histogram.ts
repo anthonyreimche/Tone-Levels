@@ -1,7 +1,11 @@
 // GIMP's histogram as the Levels dialogue shows it (app/core/gimphistogram.c,
 // app/widgets/gimphistogramview.c), over an 8-bit sRGB frame: 256 bins per
-// channel, each value rounded into its bin in the active TRC, Value binned at
-// max(r, g, b).
+// channel in the active TRC, Value binned at max(r, g, b). In Linear mode an
+// 8-bit value stands for the encoded values within half a step of it, which
+// decode to a stretch of linear bins: narrower than one bin in the shadows,
+// wider in the highlights. Each value's count is shared over the bins its
+// stretch covers, by overlap, so the highlights show no comb of empty bins
+// that only the 8-bit readback made.
 //
 // GIMP - The GNU Image Manipulation Program
 // Copyright (C) 1995 Spencer Kimball and Peter Mattis
@@ -14,8 +18,34 @@ export const BINS = 256;
 export type Histograms = Readonly<Record<Channel, Float64Array>>;
 export type HistogramScale = "linear" | "log";
 
-const LINEAR_BIN = new Uint8Array(256);
-for (let i = 0; i < 256; i++) LINEAR_BIN[i] = Math.round(decodePerceptual(i / 255) * (BINS - 1));
+interface Share {
+  readonly bin: number;
+  readonly share: number;
+}
+
+/** Bin i holds linear values within half a bin of i. */
+function linearShares(v: number): Share[] {
+  const lo = decodePerceptual(Math.max(0, v - 0.5) / 255) * (BINS - 1);
+  const hi = decodePerceptual(Math.min(255, v + 0.5) / 255) * (BINS - 1);
+  const out: Share[] = [];
+  for (let bin = Math.floor(lo + 0.5); bin <= Math.min(BINS - 1, Math.floor(hi + 0.5)); bin++) {
+    const overlap = Math.min(hi, bin + 0.5) - Math.max(lo, bin - 0.5);
+    if (overlap > 0) out.push({ bin, share: overlap / (hi - lo) });
+  }
+  return out;
+}
+
+const LINEAR_SHARES: readonly Share[][] = Array.from({ length: 256 }, (_, v) => linearShares(v));
+
+function toLinearBins(counts: Float64Array): Float64Array {
+  const out = new Float64Array(BINS);
+  for (let v = 0; v < 256; v++) {
+    const n = counts[v];
+    if (n === 0) continue;
+    for (const { bin, share } of LINEAR_SHARES[v]) out[bin] += n * share;
+  }
+  return out;
+}
 
 export function histogramsFromRgba(data: ArrayLike<number>, width: number, height: number, linear: boolean): Histograms {
   const value = new Float64Array(BINS);
@@ -24,15 +54,16 @@ export function histogramsFromRgba(data: ArrayLike<number>, width: number, heigh
   const blue = new Float64Array(BINS);
   for (let i = 0, n = width * height; i < n; i++) {
     const o = i * 4;
-    const r = linear ? LINEAR_BIN[data[o]] : data[o];
-    const g = linear ? LINEAR_BIN[data[o + 1]] : data[o + 1];
-    const b = linear ? LINEAR_BIN[data[o + 2]] : data[o + 2];
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
     red[r]++;
     green[g]++;
     blue[b]++;
     value[Math.max(r, g, b)]++;
   }
-  return { value, red, green, blue };
+  if (!linear) return { value, red, green, blue };
+  return { value: toLinearBins(value), red: toLinearBins(red), green: toLinearBins(green), blue: toLinearBins(blue) };
 }
 
 /** gimp_histogram_view_draw_spike: each bin's height as a fraction of the

@@ -63,6 +63,11 @@ describe("levels stage", () => {
     expect(directives.map((l) => l.trim())).toEqual(["#if SL_PROCESS_VERSION >= 2", "#else", "#endif"]);
   });
 
+  it("is dormant while every key holds its default", () => {
+    expect(stage.dormantWhen).toEqual(Object.fromEntries(KEY_SPECS.map((s) => [s.key, s.default])));
+    expect(Object.keys(stage.dormantWhen ?? {}).sort()).toEqual([...UNIFORM_KEYS].sort());
+  });
+
   it("runs again inside masks", () => {
     expect(stage.mask).toEqual({ maskable: true });
   });
@@ -73,7 +78,7 @@ describe("levels stage", () => {
     expect(stage.phase).toBe("display-adjust");
     expect(stage.space).toEqual({ encoding: "perceptual" });
     expect(stage.presetScope).toBe("global");
-    expect(Object.keys(stage).sort()).toEqual(["glsl", "helpers", "id", "mask", "name", "phase", "presetScope", "space", "uniforms"]);
+    expect(Object.keys(stage).sort()).toEqual(["dormantWhen", "glsl", "helpers", "id", "mask", "name", "phase", "presetScope", "space", "uniforms"]);
     expect(source).not.toMatch(/\btexture\s*\(|\breadPrev\b|\bstageResult\b/);
   });
 

@@ -90,15 +90,22 @@ export interface HandleBarProps {
 
 const HANDLE_FILL = ["#000000", "#808080", "#ffffff"];
 
+/** Half a handle's width: how far the end handles overhang the track. */
+const HANDLE_HALF = 5;
+
 /** GIMP's handle bar: a press takes the nearest handle and moves it to the
  *  pointer, the drag follows, release ends the gesture. Handles at the ends
- *  overhang the bar by half their width, so its parent leaves a 5 px gutter. */
+ *  overhang the track by half their width, so the hit area overhangs it as
+ *  far (into the 5 px gutter its parent leaves) and a press on an end
+ *  handle's outer half lands. Positions are measured on the track itself,
+ *  whose box is in the same client px as the pointer under any UI scale. */
 export function HandleBar({ label, positions, axis = UNIT, onDrag, onRelease }: HandleBarProps) {
   const { useRef } = api().react;
   const { tokens } = api().ui;
   const active = useRef<number | null>(null);
+  const track = useRef<HTMLDivElement | null>(null);
   const at = (e: ReactPointerEvent<HTMLDivElement>) =>
-    fromBar(axis, barPosition(e.clientX, e.currentTarget.getBoundingClientRect()));
+    fromBar(axis, barPosition(e.clientX, (track.current ?? e.currentTarget).getBoundingClientRect()));
   const finish = () => {
     if (active.current === null) return;
     active.current = null;
@@ -110,7 +117,7 @@ export function HandleBar({ label, positions, axis = UNIT, onDrag, onRelease }: 
     {
       role: "group",
       "aria-label": label,
-      style: { position: "relative", height: 10, touchAction: "none" },
+      style: { position: "relative", height: 10, marginLeft: -HANDLE_HALF, marginRight: -HANDLE_HALF, touchAction: "none" },
       onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
         const pos = at(e);
@@ -130,29 +137,37 @@ export function HandleBar({ label, positions, axis = UNIT, onDrag, onRelease }: 
       },
       onLostPointerCapture: finish,
     },
-    ...positions.map((pos, i) =>
-      pos === null
-        ? null
-        : h(
-            "svg",
-            {
-              key: i,
-              "data-handle": i,
-              "data-pos": pos,
-              width: 10,
-              height: 9,
-              viewBox: "0 0 10 9",
-              style: {
-                position: "absolute",
-                top: 0,
-                left: `${toBar(axis, pos) * 100}%`,
-                marginLeft: -5,
-                overflow: "visible",
-                pointerEvents: "none",
+    h(
+      "div",
+      {
+        ref: track,
+        "data-track": "",
+        style: { position: "absolute", top: 0, bottom: 0, left: HANDLE_HALF, right: HANDLE_HALF, pointerEvents: "none" },
+      },
+      ...positions.map((pos, i) =>
+        pos === null
+          ? null
+          : h(
+              "svg",
+              {
+                key: i,
+                "data-handle": i,
+                "data-pos": pos,
+                width: 10,
+                height: 9,
+                viewBox: "0 0 10 9",
+                style: {
+                  position: "absolute",
+                  top: 0,
+                  left: `${toBar(axis, pos) * 100}%`,
+                  marginLeft: -HANDLE_HALF,
+                  overflow: "visible",
+                  pointerEvents: "none",
+                },
               },
-            },
-            h("path", { d: "M5 0.5L9.5 8.5H0.5Z", style: { fill: HANDLE_FILL[i], stroke: tokens.textSecondary, strokeWidth: 1 } }),
-          ),
+              h("path", { d: "M5 0.5L9.5 8.5H0.5Z", style: { fill: HANDLE_FILL[i], stroke: tokens.textSecondary, strokeWidth: 1 } }),
+            ),
+      ),
     ),
   );
 }

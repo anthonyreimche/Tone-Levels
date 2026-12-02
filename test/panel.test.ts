@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Levels panel in a DOM: GIMP's dialogue sections, a handle drag writing
 // live and committing once, black held at or below white, crossing output
-// handles, the grey handle following black and white, Reset Channel, the
+// handles, the grey handle following black and white, Reset, the
 // 0–255 fields applying and committing once on Enter or blur (typing changes
 // only the draft), Auto Input Levels from the newest frame of the current
 // signature, the pickers arming and reporting it, Clamp output, and
@@ -15,7 +15,7 @@ import { autoInputLevels } from "../src/config";
 import { gammaHandlePosition } from "../src/handles";
 import { histogramsFromRgba } from "../src/histogram";
 import { DEFAULT_CHANNEL, DEFAULT_PARAMS } from "../src/model";
-import { LevelsPanel } from "../src/Panel";
+import { LevelsPanel, fieldWidth } from "../src/Panel";
 import { qualified, readParams } from "../src/params";
 import { syncPickDrag } from "../src/picker";
 import { initRuntime } from "../src/runtime";
@@ -42,6 +42,7 @@ function mount(bag: Record<string, unknown> = {}, bitmap?: () => Promise<ImageBi
 }
 
 const params = () => readParams(rig.develop.getState().paramBag);
+const autoButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Auto" });
 
 /** The signature a measure of the open photo carries now, with `over` changed. */
 function signature(over: Partial<MeasureSignature> = {}): MeasureSignature {
@@ -50,12 +51,87 @@ function signature(over: Partial<MeasureSignature> = {}): MeasureSignature {
   return { ...current, ...over };
 }
 
-/** A handle bar 255 px wide at the origin, so clientX is the 0–255 value. */
+const box = (left: number, width: number): DOMRect => ({ left, top: 0, width, height: 10, right: left + width, bottom: 10, x: left, y: 0, toJSON: () => ({}) });
+
+/** A handle bar whose track is 255 px wide at the origin, so clientX is the
+ *  0–255 value; its hit area overhangs the track by half a handle each side. */
 function bar(label: string): HTMLElement {
   const el = screen.getByLabelText(label);
-  el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 255, height: 10, right: 255, bottom: 10, x: 0, y: 0, toJSON: () => ({}) });
+  el.getBoundingClientRect = () => box(-5, 265);
+  const track = el.querySelector<HTMLElement>("[data-track]");
+  if (track) track.getBoundingClientRect = () => box(0, 255);
   return el;
 }
+
+/** The nearest ancestor of `a` that also holds `b`. */
+function commonRow(a: HTMLElement, b: HTMLElement): HTMLElement {
+  let el = a.parentElement;
+  while (el && !el.contains(b)) el = el.parentElement;
+  if (!el) throw new Error("no common ancestor");
+  return el;
+}
+
+const FIELDS = ["Low input", "Gamma", "High input", "Low output", "High output"];
+
+/** The default dock is 269 px wide; the panel insets 12 px each side. */
+const DEFAULT_DOCK_CONTENT = 269 - 24;
+/** The narrowest dock, where the core panels still keep every row on one line. */
+const NARROW_DOCK_CONTENT = 189 - 24;
+/** A mask card's content in the Masking panel at its default 229 px. */
+const MASK_CARD_CONTENT = 180;
+/** A mask card's content in the narrowest, 189 px, Masking panel. */
+const NARROW_MASK_CARD_CONTENT = 140;
+/** An eyedropper with no words: the small button's padding, the glyph, the
+ *  gap and the bordered swatch. */
+const PICK_BUTTON_PX = 16 + 12 + 4 + 11;
+/** A "0" in the fields' 11 px type, as measured in the app, and in the 13 px
+ *  Larger text gives them. */
+const CH_PX = 6.87;
+const LARGER_CH_PX = (CH_PX * 13) / 11;
+/** Values a handle drag leaves, in "0"s of Afacad, as Chromium sets them. */
+const DRAGGED_TEXT_CH: Record<string, number> = { "230.4": 4.5, "127.5": 4.5, "12.5": 3.5, "255": 3 };
+
+/** A `calc(Nch + Mpx)` width, or a plain px one, in pixels. */
+function cssPx(width: string, ch = CH_PX): number {
+  const calc = /^calc\((\d+(?:\.\d+)?)ch \+ (\d+(?:\.\d+)?)px\)$/.exec(width);
+  if (calc) return Number(calc[1]) * ch + Number(calc[2]);
+  const px = /^(\d+(?:\.\d+)?)px$/.exec(width);
+  if (px) return Number(px[1]);
+  throw new Error(`unmeasurable width "${width}"`);
+}
+
+/** The widest of those, which a field shrunk to share its row still holds. */
+const ORDINARY_TEXT_CH = Math.max(...Object.values(DRAGGED_TEXT_CH));
+
+/** Never grows past its one width, and shrinks with its row, all the way if
+ *  need be, so no value pushes the row past the panel. */
+const shrinksOnly = (el: HTMLElement) => el.style.flexGrow === "0" && el.style.flexShrink === "1" && el.style.minWidth === "0px";
+
+/** The width a field leaves its text: its box less its padding either side. */
+function textRoom(field: HTMLInputElement, ch: number): number {
+  return cssPx(field.style.width, ch) - 2 * parseFloat(field.style.padding);
+}
+
+/** The least width a row's items take on one line with every field shrunk
+ *  as far as an ordinary value allows. A field that can't shrink, or could
+ *  grow, fails the test, as does anything unmeasured. */
+function leastWidth(row: HTMLElement, ch = CH_PX): number {
+  const items = Array.from(row.children).filter((c): c is HTMLElement => c instanceof HTMLElement);
+  const widths = items.map((c) => {
+    if (c instanceof HTMLInputElement) {
+      if (!shrinksOnly(c)) throw new Error(`a field that cannot shrink, or could grow: ${c.outerHTML}`);
+      return Math.min(cssPx(c.style.width, ch), ORDINARY_TEXT_CH * ch + 2 * parseFloat(c.style.padding));
+    }
+    if (c instanceof HTMLButtonElement && c.textContent === "") return PICK_BUTTON_PX;
+    throw new Error(`unmeasured item in a row: ${c.outerHTML}`);
+  });
+  return widths.reduce((sum, w) => sum + w, 0) + parseFloat(row.style.gap || "0") * (items.length - 1);
+}
+
+const rowOf = (a: string, b: string) => commonRow(screen.getByLabelText(a), screen.getByLabelText(b));
+
+/** The panel's outermost element: the one its sections sit in. */
+const panelRoot = () => screen.getByText("Input Levels").closest("section")?.parentElement;
 
 /** Sixteen pixels ramping up in each channel at its own rate. */
 function gradient(): Uint8ClampedArray {
@@ -69,9 +145,218 @@ describe("LevelsPanel", () => {
     mount();
     expect(screen.getByLabelText("Channel")).toBeTruthy();
     for (const title of ["Input Levels", "Output Levels", "All Channels"]) expect(screen.getByText(title)).toBeTruthy();
-    expect(screen.getByText("Auto Input Levels")).toBeTruthy();
+    expect(autoButton()).toBeTruthy();
     expect(screen.getByLabelText("Pick black point for the selected channel")).toBeTruthy();
     expect(screen.getByLabelText("Pick grey point for all channels")).toBeTruthy();
+  });
+
+  it("offers Auto only with a photo open", () => {
+    mount();
+    expect(autoButton().title).toBe("Auto input levels for all channels");
+    expect(autoButton().disabled).toBe(false);
+    act(() => rig.develop.setState({ photoId: null }));
+    expect(autoButton().disabled).toBe(true);
+  });
+
+  it("marks every eyedropper with the picker glyph", () => {
+    mount();
+    for (const label of ["Pick black point for the selected channel", "Pick white point for the selected channel", "Pick black point for all channels", "Pick grey point for all channels", "Pick white point for all channels"])
+      expect(screen.getByLabelText(label).querySelector("[data-picker-icon]")).toBeTruthy();
+  });
+
+  it("takes a press anywhere on an end handle: the hit area overhangs the track by half a handle", () => {
+    mount();
+    for (const label of ["Input levels handles", "Output levels handles"]) {
+      const group = screen.getByLabelText(label);
+      const track = group.querySelector<HTMLElement>("[data-track]");
+      expect(track).not.toBeNull();
+      expect(group.style.marginLeft).toBe("-5px");
+      expect(group.style.marginRight).toBe("-5px");
+      expect(track?.style.left).toBe("5px");
+      expect(track?.style.right).toBe("5px");
+      expect(track?.querySelectorAll("[data-handle]").length).toBeGreaterThan(0);
+    }
+  });
+
+  it("places a press along the track, not along the wider hit area", () => {
+    mount();
+    const el = bar("Input levels handles");
+    fireEvent.pointerDown(el, { clientX: -3, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(el, { clientX: 51, pointerId: 1 });
+    fireEvent.pointerUp(el, { pointerId: 1 });
+    expect(params().channels.value.lowInput).toBeCloseTo(0.2, 12);
+    expect(rig.commits).toEqual(["Tone Levels input levels"]);
+  });
+
+  it("gives every field one width that holds the whole 0–255 range at a tenth and a caret, growing only past it", () => {
+    expect(fieldWidth(["0"])).toBe("calc(5ch + 8px)");
+    expect(fieldWidth(["255", "0.37", "127.5", "-12.5", "230.4"])).toBe("calc(5ch + 8px)");
+    expect(fieldWidth(["-102.5"])).toBe("calc(5.7ch + 8px)");
+    expect(fieldWidth(["0", "1234.5", "255"])).toBe("calc(6ch + 8px)");
+    mount({ [qualified("valueGamma")]: 0.37 });
+    for (const label of FIELDS) expect(screen.getByLabelText<HTMLInputElement>(label).style.width).toBe("calc(5ch + 8px)");
+  });
+
+  it("keeps the fields' width while a handle drag changes their values", () => {
+    mount();
+    const el = bar("Input levels handles");
+    fireEvent.pointerDown(el, { clientX: 0, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(el, { clientX: 47.7, pointerId: 1 });
+    expect(screen.getByLabelText<HTMLInputElement>("Low input").value).toBe("47.7");
+    for (const label of FIELDS) expect(screen.getByLabelText<HTMLInputElement>(label).style.width).toBe("calc(5ch + 8px)");
+    fireEvent.pointerUp(el, { pointerId: 1 });
+  });
+
+  it("takes text with no spinner, which would cover the value and take its room", () => {
+    mount();
+    for (const label of FIELDS) {
+      const field = screen.getByLabelText<HTMLInputElement>(label);
+      expect(field.type).toBe("text");
+      expect(field.inputMode).toBe("decimal");
+    }
+  });
+
+  it("shows a dragged value whole in every field at full width, in the default type and under Larger text", () => {
+    mount();
+    const el = bar("Input levels handles");
+    fireEvent.pointerDown(el, { clientX: 255, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(el, { clientX: 230.4, pointerId: 1 });
+    expect(screen.getByLabelText<HTMLInputElement>("High input").value).toBe("230.4");
+    fireEvent.pointerUp(el, { pointerId: 1 });
+    const widths = new Set(FIELDS.map((label) => screen.getByLabelText<HTMLInputElement>(label).style.width));
+    expect(widths.size).toBe(1);
+    for (const label of FIELDS) {
+      const field = screen.getByLabelText<HTMLInputElement>(label);
+      expect(shrinksOnly(field)).toBe(true);
+      for (const ch of [CH_PX, LARGER_CH_PX])
+        for (const text of Object.keys(DRAGGED_TEXT_CH)) expect(textRoom(field, ch)).toBeGreaterThanOrEqual(DRAGGED_TEXT_CH[text] * ch);
+    }
+  });
+
+  it("steps a field with the arrow keys as a draft, applied on Enter", () => {
+    mount({ [qualified("valueHighInput")]: 230.4 / 255, [qualified("valueGamma")]: 0.87 });
+    const high = screen.getByLabelText<HTMLInputElement>("High input");
+    fireEvent.keyDown(high, { key: "ArrowDown" });
+    expect(high.value).toBe("230");
+    fireEvent.keyDown(high, { key: "ArrowDown" });
+    expect(high.value).toBe("229");
+    expect(rig.commits).toEqual([]);
+    fireEvent.keyDown(high, { key: "Enter" });
+    expect(params().channels.value.highInput).toBeCloseTo(229 / 255, 12);
+    const gamma = screen.getByLabelText<HTMLInputElement>("Gamma");
+    fireEvent.keyDown(gamma, { key: "ArrowUp" });
+    expect(gamma.value).toBe("0.88");
+    fireEvent.blur(gamma);
+    expect(params().channels.value.gamma).toBeCloseTo(0.88, 12);
+    expect(rig.commits).toEqual(["Tone Levels high input", "Tone Levels gamma"]);
+  });
+
+  it("applies a decimal comma, and drops text that isn't a number without a step", () => {
+    mount();
+    const low = screen.getByLabelText<HTMLInputElement>("Low input");
+    fireEvent.change(low, { target: { value: "12,5" } });
+    fireEvent.keyDown(low, { key: "Enter" });
+    expect(params().channels.value.lowInput).toBeCloseTo(12.5 / 255, 12);
+    const bag = rig.develop.getState().paramBag;
+    fireEvent.change(low, { target: { value: "-" } });
+    expect(low.value).toBe("-");
+    fireEvent.blur(low);
+    expect(low.value).toBe("12.5");
+    expect(rig.develop.getState().paramBag).toBe(bag);
+    expect(rig.commits).toEqual(["Tone Levels low input"]);
+  });
+
+  it("drops what was typed on Escape, as core's value boxes do: the value goes back, the field lets go, nothing commits", () => {
+    mount();
+    const gamma = screen.getByLabelText<HTMLInputElement>("Gamma");
+    expect(gamma.hasAttribute("data-own-escape")).toBe(true);
+    act(() => gamma.focus());
+    fireEvent.change(gamma, { target: { value: "2.5" } });
+    fireEvent.keyDown(gamma, { key: "ArrowUp" });
+    const bag = rig.develop.getState().paramBag;
+    const outer = vi.fn();
+    document.addEventListener("keydown", outer);
+    fireEvent.keyDown(gamma, { key: "Escape" });
+    document.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+    expect(gamma.value).toBe("1");
+    expect(document.activeElement).not.toBe(gamma);
+    fireEvent.blur(gamma);
+    expect(rig.develop.getState().paramBag).toBe(bag);
+    expect(rig.commits).toEqual([]);
+    fireEvent.change(gamma, { target: { value: "0.5" } });
+    fireEvent.keyDown(gamma, { key: "Enter" });
+    expect(params().channels.value.gamma).toBeCloseTo(0.5, 12);
+    expect(rig.commits).toEqual(["Tone Levels gamma"]);
+  });
+
+  it("keeps the field rows on one line in the narrowest dock under Larger text", () => {
+    mount();
+    for (const row of [rowOf("Low input", "High input"), rowOf("Low output", "High output")]) {
+      expect(row.style.flexWrap).not.toBe("wrap");
+      expect(leastWidth(row, LARGER_CH_PX)).toBeLessThanOrEqual(NARROW_DOCK_CONTENT);
+    }
+  });
+
+  it("names Reset in one word, which cannot wrap, with the channel in its tooltip", () => {
+    mount();
+    const reset = screen.getByRole<HTMLButtonElement>("button", { name: "Reset" });
+    expect(reset.title).toBe("Reset this channel's levels");
+    expect(commonRow(screen.getByLabelText("Channel"), reset).style.flexWrap).not.toBe("wrap");
+  });
+
+  it("puts the histogram's scale switch in the Input Levels header, leaving Perceptual and Linear a row of their own", () => {
+    mount();
+    const inputLevels = screen.getByText("Input Levels").closest("section");
+    expect(inputLevels?.contains(screen.getByTitle("Linear histogram"))).toBe(true);
+    expect(inputLevels?.contains(screen.getByTitle("Logarithmic histogram"))).toBe(true);
+    expect(commonRow(screen.getByTitle("Work on linear light"), screen.getByTitle("Linear histogram"))).toBe(panelRoot());
+  });
+
+  it("fits the input fields at full width on one line in the default 269 px dock", () => {
+    mount();
+    const row = rowOf("Low input", "High input");
+    expect(row.querySelector("button")).toBeNull();
+    const items = Array.from(row.children).filter((c): c is HTMLElement => c instanceof HTMLElement);
+    const gap = parseFloat(row.style.gap || "0");
+    const needed = items.reduce((sum, c) => sum + cssPx(c.style.width), 0) + gap * (items.length - 1);
+    expect(needed).toBeLessThanOrEqual(DEFAULT_DOCK_CONTENT);
+  });
+
+  it("keeps the field and eyedropper rows on one line in the narrowest dock", () => {
+    mount();
+    const rows = [
+      rowOf("Low input", "High input"),
+      rowOf("Low output", "High output"),
+      rowOf("Pick black point for the selected channel", "Pick white point for the selected channel"),
+      rowOf("Pick black point for all channels", "Pick white point for all channels"),
+    ];
+    for (const row of rows) {
+      expect(row.style.flexWrap).not.toBe("wrap");
+      expect(leastWidth(row)).toBeLessThanOrEqual(NARROW_DOCK_CONTENT);
+    }
+  });
+
+  it("puts each channel eyedropper under its field and Clamp input on its own line, as Clamp output is", () => {
+    mount();
+    const pickers = rowOf("Pick black point for the selected channel", "Pick white point for the selected channel");
+    expect(pickers.contains(screen.getByLabelText("Clamp input"))).toBe(false);
+    expect(pickers.style.justifyContent).toBe("space-between");
+    expect(rowOf("Pick black point for all channels", "Pick white point for all channels").style.justifyContent).toBe("space-between");
+  });
+
+  it("names the All Channels points in their tooltips", () => {
+    mount();
+    for (const point of ["black", "grey", "white"]) {
+      const button = screen.getByLabelText(`Pick ${point} point for all channels`);
+      expect(button.textContent).toBe("");
+      expect(button.title).toBe(`Pick ${point} point for all channels (Esc cancels)`);
+    }
+  });
+
+  it("insets its content as the core panels do", () => {
+    mount();
+    expect(panelRoot()?.style.padding).toBe("12px");
   });
 
   it("writes a handle drag live and commits it once on release", () => {
@@ -243,7 +528,7 @@ describe("LevelsPanel", () => {
   it("resets only the selected channel", () => {
     mount({ [qualified("redGamma")]: 1.5, [qualified("valueLowInput")]: 0.1 });
     fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "red" } });
-    fireEvent.click(screen.getByText("Reset Channel"));
+    fireEvent.click(screen.getByText("Reset"));
     expect(params().channels.red).toEqual(DEFAULT_CHANNEL);
     expect(params().channels.value.lowInput).toBe(0.1);
     expect(rig.commits).toEqual(["Tone Levels reset channel"]);
@@ -253,7 +538,7 @@ describe("LevelsPanel", () => {
     mount();
     const data = gradient();
     act(() => store().getState().setFrame({ photoId: "p1", readback: { data, width: 16, height: 1 }, signature: signature() }));
-    fireEvent.click(screen.getByText("Auto Input Levels"));
+    fireEvent.click(autoButton());
     expect(rig.measures).toEqual([]);
     expect(params()).toEqual(autoInputLevels(DEFAULT_PARAMS, histogramsFromRgba(data, 16, 1, false)));
     expect(rig.commits).toEqual(["Tone Levels auto input levels"]);
@@ -264,7 +549,7 @@ describe("LevelsPanel", () => {
     const data = gradient();
     act(() => store().getState().setFrame({ photoId: "p1", readback: { data, width: 16, height: 1 }, signature: signature() }));
     act(() => rig.develop.setState({ paramBag: { [qualified("valueGamma")]: 2 } }));
-    fireEvent.click(screen.getByText("Auto Input Levels"));
+    fireEvent.click(autoButton());
     expect(rig.measures).toEqual([]);
     expect(rig.commits).toEqual(["Tone Levels auto input levels"]);
   });
@@ -372,6 +657,21 @@ describe("LevelsPanel on a version 2 photo", () => {
     expect(low.value).toBe("-51");
   });
 
+  it("lets every field shrink with its row however long a value grows, so the row never runs past the panel", () => {
+    mountAt(2, { [qualified("valueLowInput")]: -1002.5 / 255, [qualified("valueHighInput")]: 1255.5 / 255 });
+    expect(screen.getByLabelText<HTMLInputElement>("Low input").value).toBe("-1002.5");
+    for (const label of FIELDS) expect(shrinksOnly(screen.getByLabelText<HTMLInputElement>(label))).toBe(true);
+    for (const row of [rowOf("Low input", "High input"), rowOf("Low output", "High output")])
+      expect(row.style.justifyContent).toBe("space-between");
+  });
+
+  it("marks a value past the 0–255 range with an ellipsis when its field clips it, and never an ordinary value", () => {
+    mountAt(2, { [qualified("valueLowInput")]: -1002.5 / 255, [qualified("valueHighInput")]: 230.4 / 255 });
+    expect(screen.getByLabelText<HTMLInputElement>("Low input").style.textOverflow).toBe("ellipsis");
+    for (const label of ["Gamma", "High input", "Low output", "High output"])
+      expect(screen.getByLabelText<HTMLInputElement>(label).style.textOverflow).toBe("");
+  });
+
   it("holds the axis still while a handle drags, and fits it again on release", () => {
     mountAt(2, { [qualified("valueHighInput")]: 1.6 });
     const el = bar("Input levels handles");
@@ -426,6 +726,20 @@ describe("LevelsPanel in a mask", () => {
     expect(store().getState().picking).toEqual({ point: "white", scope: "all" });
   });
 
+  it("keeps the input fields on one line in a mask card, under Larger text too", () => {
+    mountInMask();
+    for (const row of [rowOf("Low input", "High input"), rowOf("Low output", "High output")]) {
+      expect(row.style.flexWrap).not.toBe("wrap");
+      for (const ch of [CH_PX, LARGER_CH_PX]) expect(leastWidth(row, ch)).toBeLessThanOrEqual(MASK_CARD_CONTENT);
+    }
+  });
+
+  it("holds ordinary values whole in a mask card in the narrowest Masking panel under Larger text", () => {
+    mountInMask();
+    for (const row of [rowOf("Low input", "High input"), rowOf("Low output", "High output")])
+      expect(leastWidth(row, LARGER_CH_PX)).toBeLessThanOrEqual(NARROW_MASK_CARD_CONTENT);
+  });
+
   it("shows the mask's levels, not the photo's", () => {
     mountInMask({ [qualified("valueGamma")]: 2 }, { [qualified("valueGamma")]: 0.5 });
     expect((screen.getByLabelText("Gamma") as HTMLInputElement).value).toBe("2");
@@ -442,9 +756,21 @@ describe("LevelsPanel in a mask", () => {
     expect(rig.commits).toEqual(["mask: Tone Levels input levels"]);
   });
 
+  it("leaves out the histogram's scale switch along with the histogram", () => {
+    mountInMask();
+    expect(screen.queryByTitle("Linear histogram")).toBeNull();
+    expect(screen.queryByTitle("Logarithmic histogram")).toBeNull();
+    expect(screen.getByTitle("Work on linear light")).toBeTruthy();
+  });
+
+  it("adds no inset of its own inside the mask's card", () => {
+    mountInMask();
+    expect(panelRoot()?.style.padding).toBe("");
+  });
+
   it("leaves out the histogram, the eyedroppers and Auto Input Levels", () => {
     mountInMask();
-    expect(screen.queryByText("Auto Input Levels")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Auto" })).toBeNull();
     expect(screen.queryByLabelText("Pick black point for the selected channel")).toBeNull();
     expect(screen.queryByLabelText("Pick grey point for all channels")).toBeNull();
     expect(screen.queryByLabelText("Histogram")).toBeNull();
@@ -486,7 +812,7 @@ describe("Auto Input Levels before a sample has landed", () => {
     await settleSampler();
     expect(settle.length).toBe(1);
 
-    fireEvent.click(screen.getByText("Auto Input Levels"));
+    fireEvent.click(autoButton());
     expect(settle.length).toBe(2);
     await act(async () => {
       settle[1](fakeBitmap(2, 2));
@@ -512,7 +838,7 @@ describe("Auto Input Levels before a sample has landed", () => {
     expect(staleResult).not.toEqual(freshResult);
 
     const before = rig.measures.length;
-    fireEvent.click(screen.getByText("Auto Input Levels"));
+    fireEvent.click(autoButton());
     expect(rig.measures.length).toBe(before + 1);
     expect(params()).toEqual(DEFAULT_PARAMS);
     expect(rig.commits).toEqual([]);
@@ -537,7 +863,7 @@ describe("Auto Input Levels before a sample has landed", () => {
     const old = gradient();
     act(() => store().getState().setFrame({ photoId: "p1", readback: { data: old, width: 16, height: 1 }, signature: stale() }));
     const before = rig.measures.length;
-    fireEvent.click(screen.getByText("Auto Input Levels"));
+    fireEvent.click(autoButton());
     expect(rig.measures.length).toBe(before + 1);
     expect(params()).toEqual(DEFAULT_PARAMS);
 
@@ -555,7 +881,7 @@ describe("Auto Input Levels before a sample has landed", () => {
     mount({}, bitmap);
     await settleSampler();
 
-    fireEvent.click(screen.getByText("Auto Input Levels"));
+    fireEvent.click(autoButton());
     act(() => rig.develop.setState({ params: { exposure: 1 } as unknown as DevelopParams }));
     await act(async () => {
       settle[1](fakeBitmap(2, 2));
@@ -572,7 +898,7 @@ describe("Auto Input Levels before a sample has landed", () => {
     mount({}, bitmap);
     await settleSampler();
 
-    fireEvent.click(screen.getByText("Auto Input Levels"));
+    fireEvent.click(autoButton());
     expect(rig.measures.map((m) => m.photoId)).toEqual(["p1", "p1"]);
     act(() => rig.develop.setState({ photoId: "p2" }));
     await act(async () => {

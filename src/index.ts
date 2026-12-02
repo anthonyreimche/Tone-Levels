@@ -16,7 +16,6 @@ import { initStore, store } from "./store";
 
 const PANEL_ID = `${EXT_ID}.panel`;
 
-// Named apart from activate()'s `host` parameter; null until activate() runs.
 let activeHost: SafelightAPI | null = null;
 let stopPickSync: (() => void) | null = null;
 
@@ -46,7 +45,6 @@ export function activate(host: SafelightAPI): void {
 }
 
 export function deactivate(): void {
-  // activate() never ran, or deactivate() already ran: nothing to tear down.
   const host = activeHost;
   if (!host) return;
   activeHost = null;

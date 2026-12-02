@@ -2,7 +2,8 @@
 // the display domain's own encoding, so the core adds no conversion; declaring
 // it opts into unclamped values on version 2 photos, which is what gives Clamp
 // input and Clamp output their meaning. The block runs only while some key
-// differs from its default, so an untouched photo renders bit-exact.
+// differs from its default, so an untouched photo renders bit-exact, and the
+// stage is left out of the build altogether while every key holds it.
 
 import { KEY_SPECS, STAGE_ID, keyRange } from "./params";
 import type { ProcessingStageContribution, UniformDeclaration } from "./safelight";
@@ -96,5 +97,6 @@ export function levelsStage(): ProcessingStageContribution {
     // A mask's copy runs at the defaults until its levels move, so the gate
     // keeps an untouched mask bit-exact too.
     mask: { maskable: true },
+    dormantWhen: Object.fromEntries(KEY_SPECS.map((s) => [s.key, s.default])),
   };
 }

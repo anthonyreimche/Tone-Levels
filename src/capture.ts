@@ -1,6 +1,7 @@
 // Pre-Levels frames for the histogram, Auto Input Levels and the pickers.
 // GIMP draws the histogram of its own input, so every frame is rendered with
-// this stage's keys at their defaults (the stage then skips its block). The
+// this stage's keys at their defaults (the stage then skips its block), in the
+// photo's bag and in every mask that carries its own Levels. The
 // histogram and Auto measure the whole photo (renderPhotoFrame, off-screen);
 // the pickers read the view (captureFrame, and captureFloatFrame where the
 // host has it), because they sample what is under the cursor. Stages after Levels still run in both: the frame includes
@@ -47,11 +48,37 @@ export function sameSignature(a: MeasureSignature, b: MeasureSignature): boolean
   );
 }
 
+/** A mask whose bag holds any Levels key, with that bag. Masks are core's
+ *  develop params, opaque here, so their shape is checked at runtime. */
+function levelsMask(mask: unknown): { mask: object; bag: object } | null {
+  if (typeof mask !== "object" || mask === null || !("bag" in mask)) return null;
+  const bag: unknown = mask.bag;
+  if (typeof bag !== "object" || bag === null) return null;
+  return Object.keys(bag).some((key) => key.startsWith(STAGE_KEY_PREFIX)) ? { mask, bag } : null;
+}
+
+/** `params` with the Levels of every mask that carries its own at their
+ *  defaults; the same object when none does. The keys stay in the masks'
+ *  bags, so core keeps the masks' Levels copies and the program it has built
+ *  for them, and their gate skips the block. */
+export function withoutMaskLevels(params: DevelopParams): DevelopParams {
+  const masks: unknown = params.masks;
+  if (!Array.isArray(masks) || !masks.some((m) => levelsMask(m) !== null)) return params;
+  const reset = resetPatch();
+  return {
+    ...params,
+    masks: masks.map((m: unknown) => {
+      const found = levelsMask(m);
+      return found === null ? m : { ...found.mask, bag: { ...found.bag, ...reset } };
+    }),
+  };
+}
+
 /** View-aligned (captureFrame: the visible window when zoomed), for the pickers. */
 export function capturePreLevels(params?: DevelopParams): Promise<ImageBitmap> {
   const a = api();
   const dev = a.stores.useDevelopStore.getState();
-  return a.develop.captureFrame(params ?? dev.previewParams ?? dev.params, { paramBag: resetPatch() });
+  return a.develop.captureFrame(withoutMaskLevels(params ?? dev.previewParams ?? dev.params), { paramBag: resetPatch() });
 }
 
 const PERCEPTUAL: StageSpace = { encoding: "perceptual", primaries: "rec709" };
@@ -66,7 +93,7 @@ export async function capturePreLevelsFloat(linear: boolean): Promise<FloatFrame
   if (!a.develop.captureFloatFrame) return null;
   const dev = a.stores.useDevelopStore.getState();
   try {
-    return await a.develop.captureFloatFrame(dev.previewParams ?? dev.params, {
+    return await a.develop.captureFloatFrame(withoutMaskLevels(dev.previewParams ?? dev.params), {
       point: "pre-output",
       space: linear ? LINEAR : PERCEPTUAL,
       paramBag: resetPatch(),
@@ -83,7 +110,7 @@ export function measurePreLevels(params?: DevelopParams): Promise<ImageBitmap | 
   const a = api();
   const dev = a.stores.useDevelopStore.getState();
   if (!dev.photoId) return Promise.resolve(null);
-  return a.develop.renderPhotoFrame(dev.photoId, params ?? dev.previewParams ?? dev.params, {
+  return a.develop.renderPhotoFrame(dev.photoId, withoutMaskLevels(params ?? dev.previewParams ?? dev.params), {
     ...dev.paramBag,
     ...resetPatch(),
   });

@@ -6,12 +6,13 @@
 import * as React from "react";
 import { create } from "zustand";
 import type {
+  AutoButtonProps,
   ButtonProps,
+  Components,
   DevelopParams,
   DevelopStoreState,
   FloatCaptureOptions,
   FloatFrame,
-  NumberInputProps,
   PanelContribution,
   ParamScope,
   PickDragTool,
@@ -24,6 +25,7 @@ import type {
   StackProps,
   StateCreator,
   StoreApi,
+  TextInputProps,
   ToggleProps,
   UiKit,
 } from "../../src/safelight";
@@ -59,23 +61,23 @@ const ui: UiKit = {
       }),
       label,
     ),
-  NumberInput: ({ value, onChange, onBlur, onKeyDown, step, title, "aria-label": ariaLabel }: NumberInputProps) =>
+  TextInput: ({ value, onChange, onBlur, onKeyDown, inputMode, title, style, "aria-label": ariaLabel, "data-own-escape": ownEscape }: TextInputProps) =>
     e("input", {
-      type: "number",
       value,
-      step,
+      style,
+      inputMode,
       title,
       "aria-label": ariaLabel,
+      "data-own-escape": ownEscape,
       onBlur,
       onKeyDown,
-      onChange: (ev: React.ChangeEvent<HTMLInputElement>) => {
-        const n = Number(ev.target.value);
-        if (ev.target.value !== "" && Number.isFinite(n)) onChange(n);
-      },
+      onChange: (ev: React.ChangeEvent<HTMLInputElement>) => onChange(ev.target.value),
     }),
   Section: ({ title, right, children }: SectionProps) => e("section", null, e("h3", null, title), right, children),
-  Row: ({ children }: RowProps) => e("div", null, children),
-  Stack: ({ children }: StackProps) => e("div", null, children),
+  // Laid out as the kit's are, so tests can read the flex rules a row asks for.
+  Row: ({ children, gap, align = "center", justify, wrap, style }: RowProps) =>
+    e("div", { style: { display: "flex", gap, alignItems: align, justifyContent: justify, flexWrap: wrap ? "wrap" : undefined, ...style } }, children),
+  Stack: ({ children, style }: StackProps) => e("div", { style: { display: "flex", flexDirection: "column", ...style } }, children),
   tokens: {
     surface0: "#525252",
     surface2: "#666666",
@@ -85,6 +87,11 @@ const ui: UiKit = {
     textMuted: "#9c9c9c",
     accent: "#4a90d9",
   },
+};
+
+const components: Components = {
+  AutoButton: ({ onClick, disabled, title }: AutoButtonProps) => e("button", { type: "button", onClick, disabled, title }, "Auto"),
+  PickerIcon: () => e("svg", { "data-picker-icon": "" }),
 };
 
 // The core's develop params are opaque to the extension; any object stands in.
@@ -108,6 +115,9 @@ export interface Rig {
   floatCaptures: FloatCaptureOptions[];
   /** The photo id and paramBag argument of each renderPhotoFrame call. */
   measures: { photoId: string; paramBag: Record<string, unknown> }[];
+  /** The develop params each captureFrame, captureFloatFrame and
+   *  renderPhotoFrame call rendered, in call order. */
+  renderedParams: DevelopParams[];
   stages: ProcessingStageContribution[];
   panels: PanelContribution[];
   unregisteredStages: string[];
@@ -132,6 +142,7 @@ export function fakeApi(
   const captures: Record<string, unknown>[] = [];
   const floatCaptures: FloatCaptureOptions[] = [];
   const measures: { photoId: string; paramBag: Record<string, unknown> }[] = [];
+  const renderedParams: DevelopParams[] = [];
   const stages: ProcessingStageContribution[] = [];
   const panels: PanelContribution[] = [];
   const unregisteredStages: string[] = [];
@@ -170,24 +181,28 @@ export function fakeApi(
     unregisterProcessingStage: (id) => void unregisteredStages.push(id),
     registerPanel: (c) => void panels.push(c),
     ui,
+    components,
     stores: {
       create: <T,>(init: StateCreator<T>) => create<T>()(init),
       useDevelopStore: develop,
     },
     develop: {
-      captureFrame: (_params, options) => {
+      captureFrame: (params, options) => {
+        renderedParams.push(params);
         captures.push(options?.paramBag ?? {});
         return bitmap ? bitmap() : new Promise<ImageBitmap>(() => undefined);
       },
       ...(float
         ? {
-            captureFloatFrame: (_params: DevelopParams, options?: FloatCaptureOptions) => {
+            captureFloatFrame: (params: DevelopParams, options?: FloatCaptureOptions) => {
+              renderedParams.push(params);
               floatCaptures.push(options ?? {});
               return float();
             },
           }
         : {}),
-      renderPhotoFrame: (photoId, _params, paramBag) => {
+      renderPhotoFrame: (photoId, params, paramBag) => {
+        renderedParams.push(params);
         measures.push({ photoId, paramBag: paramBag ?? {} });
         return bitmap ? bitmap() : new Promise<ImageBitmap | null>(() => undefined);
       },
@@ -216,6 +231,7 @@ export function fakeApi(
     captures,
     floatCaptures,
     measures,
+    renderedParams,
     stages,
     panels,
     unregisteredStages,
