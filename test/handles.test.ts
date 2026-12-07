@@ -1,13 +1,12 @@
 // The handle bars as GIMP runs them: where the grey handle sits for a gamma
-// and the gamma a grey handle stands for (against GIMP's C), which handle a
-// press takes (gimphandlebar.c), and the bounds GIMP's adjustments put on a
-// drag, inside 0..1 or the wider range a version 2 photo allows, on a bar
-// whose axis grows to show input points past 0..1.
+// and the gamma a grey handle stands for (against GIMP's C), and the bounds
+// GIMP's adjustments put on a drag, inside 0..1 or the wider range a version 2
+// photo allows, on a bar whose axis grows to show input points past 0..1.
+// Which handle a press takes is core's marker strip's rule (gimphandlebar.c's).
 
 import { describe, expect, it } from "vitest";
 import vectors from "./reference/vectors.json";
 import {
-  barPosition,
   dragInput,
   dragOutput,
   fromBar,
@@ -16,8 +15,6 @@ import {
   inputAxis,
   inputHandlePositions,
   outputHandlePositions,
-  pickHandle,
-  toBar,
 } from "../src/handles";
 import { DEFAULT_CHANNEL } from "../src/model";
 import { FULL_INPUT_RANGE } from "../src/params";
@@ -40,31 +37,24 @@ describe("grey handle", () => {
   });
 });
 
-describe("pickHandle", () => {
-  it("takes the nearest visible handle", () => {
-    expect(pickHandle([0.1, 0.5, 0.9], 0.2)).toBe(0);
-    expect(pickHandle([0.1, 0.5, 0.9], 0.6)).toBe(1);
-    expect(pickHandle([0.1, null, 0.9], 0.6)).toBe(2);
-    expect(pickHandle([null, null, null], 0.6)).toBe(-1);
-  });
-
-  it("on stacked handles takes the last one left of the pointer", () => {
-    expect(pickHandle([0.5, 0.5, 0.5], 0.7)).toBe(2);
-    expect(pickHandle([0.5, 0.5, 0.5], 0.3)).toBe(0);
-  });
-
+describe("pinned black and white", () => {
   it.each([
     [0.16562298982978163, 1.7],
     [0.03947086461562055, 1],
-  ])("pinned at %s, gamma %s: the grey handle is exact, so presses split the stack", (v, gamma) => {
+  ])("pinned at %s, gamma %s: the grey handle is exact, so a press splits the stack", (v, gamma) => {
     const ch = { ...DEFAULT_CHANNEL, lowInput: v, highInput: v, gamma };
-    expect(pickHandle(inputHandlePositions(ch), v + 0.01)).toBe(2);
-    expect(pickHandle(inputHandlePositions(ch), v - 0.01)).toBe(0);
-    expect(gammaHandlePosition(ch)).toBe(v);
+    expect(inputHandlePositions(ch)).toEqual([v, v, v]);
   });
 });
 
 describe("dragInput", () => {
+  it("snaps black and white to whole 0-255 levels, as the arrow keys step them", () => {
+    expect(dragInput(DEFAULT_CHANNEL, "low", 0.15).lowInput).toBe(38 / 255);
+    expect(dragInput(DEFAULT_CHANNEL, "high", 0.85).highInput).toBe(217 / 255);
+    expect(dragOutput(DEFAULT_CHANNEL, "low", 0.2137).lowOutput).toBe(54 / 255);
+    expect(dragOutput(DEFAULT_CHANNEL, "high", 0.849).highOutput).toBe(216 / 255);
+  });
+
   const ch = { ...DEFAULT_CHANNEL, lowInput: 0.2, highInput: 0.6 };
 
   it("keeps black at or below white, white at or above black, both inside 0..1", () => {
@@ -84,7 +74,7 @@ describe("dragInput", () => {
   it("moves the grey handle with black and white and leaves gamma alone", () => {
     const moved = dragInput({ ...DEFAULT_CHANNEL, gamma: 2 }, "low", 0.5);
     expect(moved.gamma).toBe(2);
-    expect(gammaHandlePosition(moved)).toBeCloseTo(0.75 + 0.25 * Math.log10(0.5), 12);
+    expect(gammaHandlePosition(moved)).toBeCloseTo(gammaHandlePosition({ ...DEFAULT_CHANNEL, gamma: 2, lowInput: 128 / 255 }), 12);
   });
 
   it("sets gamma from the grey handle, which stays between black and white", () => {
@@ -107,10 +97,10 @@ describe("dragOutput", () => {
   });
 });
 
-describe("positions and pointer mapping", () => {
-  it("puts the input handles at black, grey and white and hides the output bar's middle", () => {
+describe("positions and the axis", () => {
+  it("puts the input handles at black, grey and white and the output handles at its two ends", () => {
     expect(inputHandlePositions(DEFAULT_CHANNEL)).toEqual([0, 0.5, 1]);
-    expect(outputHandlePositions({ ...DEFAULT_CHANNEL, lowOutput: 0.1 })).toEqual([0.1, null, 1]);
+    expect(outputHandlePositions({ ...DEFAULT_CHANNEL, lowOutput: 0.1 })).toEqual([0.1, 1]);
   });
 
   it("widens the input axis from 0..1 to take in points outside it", () => {
@@ -120,18 +110,9 @@ describe("positions and pointer mapping", () => {
     expect(inputAxis({ ...DEFAULT_CHANNEL, lowInput: 1.3, highInput: 0.4 })).toEqual({ min: 0, max: 1.3 });
   });
 
-  it("maps values to and from the bar through its axis", () => {
+  it("maps a place along the bar to a value through its axis", () => {
     const axis = { min: -0.4, max: 1.6 };
-    expect(toBar(axis, 0.6)).toBeCloseTo(0.5, 12);
     expect(fromBar(axis, 0.5)).toBeCloseTo(0.6, 12);
     expect(fromBar(axis, 1)).toBe(1.6);
-    expect(toBar({ min: 0, max: 1 }, 0.25)).toBe(0.25);
-  });
-
-  it("maps a client x through the bar's own box, clamped to 0..1", () => {
-    expect(barPosition(150, { left: 100, width: 200 })).toBe(0.25);
-    expect(barPosition(50, { left: 100, width: 200 })).toBe(0);
-    expect(barPosition(400, { left: 100, width: 200 })).toBe(1);
-    expect(barPosition(10, { left: 0, width: 0 })).toBe(0);
   });
 });

@@ -3,7 +3,7 @@
 // src/state/develop-store.ts. Extensions are standalone bundles, so the host's
 // source is not on the type path; React types come from @types/react (dev only).
 
-import type { ComponentType, CSSProperties, FocusEvent, HTMLAttributes, KeyboardEvent, ReactNode } from "react";
+import type { ComponentType, CSSProperties, FocusEvent, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactNode, WheelEvent } from "react";
 
 export interface StoreApi<T> {
   (): T;
@@ -32,7 +32,7 @@ export interface DevelopStoreState {
    *  the "frame changed" signal. */
   histogram: object | null;
   setDynParams(patch: Record<string, unknown>): void;
-  commitEdit(label: string): Promise<void>;
+  commitEdit(label: string, options?: { detail?: string }): Promise<void>;
 }
 
 /** A point on the canvas, in its pixels, from its top-left corner. */
@@ -59,6 +59,7 @@ export interface UniformDeclaration {
   default: number | number[] | boolean;
   range?: { min: number; max: number; step?: number };
   label?: string;
+  display?: ParamDisplay;
 }
 
 export type ProcessingPhase =
@@ -124,7 +125,7 @@ export interface ParamScope {
   /** The stored values by qualified key, without defaults. */
   getParams(): Readonly<Record<string, unknown>>;
   setParams(patch: Record<string, unknown>): void;
-  commit(label: string): void;
+  commit(label: string, options?: { detail?: string }): void;
 }
 
 export interface CaptureOptions {
@@ -259,7 +260,128 @@ export interface PickerIconProps {
 }
 
 /** Core's shared panel components (Safelight 3.2.0). */
+/** A stored value as its slider shows it: shown = stored × scale + offset.
+ *  A stored 0.25 with `{ scale: 100, offset: 100 }` shows as 125. Plain data,
+ *  so it survives a descriptor's trip to `slu`. Needs Safelight 3.2.10. */
+export interface ParamDisplay {
+    /** Shown units per stored unit. Default 1; never 0. */
+    scale?: number;
+    /** The shown value of a stored 0. Default 0. */
+    offset?: number;
+    /** After the number: "%" and "°" join it ("50%"), any other unit follows a
+     *  space ("12 px"). Default none, as core's Slider shows no unit. */
+    unit?: string;
+    /** The most decimals shown; trailing zeros are dropped. Default: those of
+     *  the range's step as shown, else 2. */
+    decimals?: number;
+    /** Names for a value that picks one of a few choices: `options[n]` names a
+     *  stored n, counting from 0, so `["Off", "Colour", "B&W"]` shows a stored 1
+     *  as "Colour". For stored values that don't run 0, 1, 2…, such as a -1 for
+     *  none or versions 5 to 9, give each its own: `[{ value: -1, label: "None" },
+     *  { value: 5, label: "V5" }]` (3.2.10). A value no option names shows as a
+     *  number, and so does a change (`ParamFormatOptions.change`): show the value
+     *  after it instead. */
+    options?: string[] | ParamOption[];
+}
+
+/** A whole stored value and the name it shows as (ParamDisplay.options). Each
+ *  value once. Needs Safelight 3.2.10. */
+export interface ParamOption {
+    value: number;
+    label: string;
+}
+
+/** Markers on a graph strip, as a levels histogram's black, grey and white
+ *  points: in the curve editors' look and the theme's curve colours, not a
+ *  slider's, so input styles leave it alone. Each handle is a marker line
+ *  across the strip with a grip under it. A press moves the nearest handle to
+ *  the pointer and the drag follows it; of stacked handles, a press right of
+ *  them takes the later one. Each handle takes focus, and the arrow keys step
+ *  it (ten times as far with Shift or Page Up and Down; Home and End go to its
+ *  bounds). `onChange` is live through a gesture and `onCommit` comes once
+ *  when it ends, or when a key is let go. Needs Safelight 3.2.10. */
+export interface MarkerStripProps {
+    /** Names the control for screen readers; it isn't shown. */
+    label: string;
+    /** The handles' values, left to right as drawn. */
+    values: readonly number[];
+    /** Default 0. */
+    min?: number;
+    /** Default 100. */
+    max?: number;
+    /** Values land on multiples of it from `min`. Default 0, which leaves them
+     *  where the pointer puts them. */
+    step?: number;
+    /** How far an arrow key moves a handle. Default `step`, or a hundredth of
+     *  the track without one. */
+    keyStep?: number;
+    /** Keeps the handles in order, at least this far apart. Without it each
+     *  handle moves over the whole track, and your `onChange` applies any rule
+     *  between them. */
+    minGap?: number;
+    /** Each handle's accessible name. Default `label` and the handle's number. */
+    handleLabels?: readonly string[];
+    /** A handle's value as a screen reader reads it, such as "128" for 0.5. */
+    formatValue?: (value: number) => string;
+    /** CSS background for a band along the strip's foot, such as a ramp of
+     *  what the handles set; drawn only while Colour in controls is on,
+     *  and plain at the same height while it is off. */
+    gradient?: string;
+    /** The graph the markers stand on, such as a histogram of what the strip
+     *  spans: it fills the strip's width, at its own height. */
+    backdrop?: ReactNode;
+    /** Two handles, by index, whose span is tinted and draggable: a press
+     *  between them moves both and keeps the gap. It takes focus too, and the
+     *  arrow keys move it. */
+    span?: readonly [number, number];
+    /** With `span`, a press outside the span centres the span there, rather
+     *  than moving the nearest handle to it. */
+    spanJumps?: boolean;
+    /** The span's accessible name. Default `label`. */
+    spanLabel?: string;
+    /** Called with all the values and the handle that moved, or "span" when the
+     *  span moved both of its handles. */
+    onChange: (values: number[], moved: number | "span") => void;
+    onCommit?: () => void;
+    /** Tooltip for the control. Default a drag hint. */
+    title?: string;
+    /** Dimmed, out of reach of the pointer and keyboard. */
+    disabled?: boolean;
+    /** Which handle a press at `value` takes, by index, or null for none (a
+     *  press then does nothing). Default the nearest handle. */
+    pick?: (value: number) => number | null;
+    /** False takes a pressed handle where it is, so a click alone moves
+     *  nothing and only the drag moves it. Default true: the handle goes to
+     *  the pointer at once. */
+    pressMoves?: boolean;
+    /** Called when a press takes a handle, before it moves, as to place a
+     *  marker on a border that had none. */
+    onGrab?: (index: number) => void;
+    /** Whether a handle is drawn, as only the borders that carry a marker. A
+     *  hidden handle can still be taken by a press. Default every handle. */
+    handleShown?: (index: number) => boolean;
+    /** With `handleShown`, a hidden handle shows while the pointer is where a
+     *  press would take it. */
+    revealOnHover?: boolean;
+    /** A focused handle's keys, before the strip's own: call
+     *  `preventDefault` to keep a key from stepping it, as Delete removing a
+     *  marker. */
+    onHandleKeyDown?: (index: number, e: KeyboardEvent<HTMLElement>) => void;
+    /** More keys, space-separated, that the app's shortcuts leave to a focused
+     *  handle, such as "Delete Backspace". */
+    ownKeys?: string;
+    /** A right-click on the control, with the value under the pointer. Call
+     *  `preventDefault` to keep the browser's menu shut. */
+    onContextMenu?: (value: number, e: MouseEvent<HTMLElement>) => void;
+    /** The wheel over the control, as to change how many handles there are.
+     *  Called from a listener that isn't passive, so `preventDefault` keeps
+     *  the panel from scrolling. */
+    onWheel?: (e: WheelEvent) => void;
+}
+
 export interface Components {
+  /** A strip of draggable markers. */
+  MarkerStrip: (props: MarkerStripProps) => JSX.Element;
   /** The panels' "Auto" control. */
   AutoButton: ComponentType<AutoButtonProps>;
   /** The eyedropper glyph pickers carry. */

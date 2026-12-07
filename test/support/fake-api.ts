@@ -17,6 +17,7 @@ import type {
   ParamScope,
   PickDragTool,
   ProcessingStageContribution,
+  MarkerStripProps,
   RowProps,
   SafelightAPI,
   SectionProps,
@@ -89,9 +90,26 @@ const ui: UiKit = {
   },
 };
 
+/** The props each MarkerStrip last rendered with, by label. */
+const markerStrips = new Map<string, MarkerStripProps>();
+
 const components: Components = {
   AutoButton: ({ onClick, disabled, title }: AutoButtonProps) => e("button", { type: "button", onClick, disabled, title }, "Auto"),
   PickerIcon: () => e("svg", { "data-picker-icon": "" }),
+  // Core's handles, drawn only as far as tests read them: each handle's value
+  // and its place along the strip.
+  MarkerStrip: (props: MarkerStripProps) => {
+    markerStrips.set(props.label, props);
+    const { min = 0, max = 100 } = props;
+    return e(
+      "div",
+      { role: "group", "aria-label": props.label },
+      props.backdrop,
+      ...props.values.map((v, i) =>
+        e("span", { key: i, "data-handle": i, "data-pos": v, "aria-label": props.handleLabels?.[i], style: { left: `${((v - min) / (max - min)) * 100}%` } }),
+      ),
+    );
+  },
 };
 
 // The core's develop params are opaque to the extension; any object stands in.
@@ -109,6 +127,8 @@ export interface Rig {
   api: SafelightAPI;
   develop: StoreApi<DevelopStoreState>;
   commits: string[];
+  /** The detail of each commit that gave one, as "label: detail". */
+  details: string[];
   /** The paramBag option of each captureFrame call. */
   captures: Record<string, unknown>[];
   /** The options of each captureFloatFrame call. */
@@ -128,6 +148,8 @@ export interface Rig {
   /** Puts what renders from here on inside a mask holding `bag`, as the core's
    *  Masking panel does; returns the mask's store. */
   inMask(bag?: Record<string, unknown>): StoreApi<{ bag: Record<string, unknown> }>;
+  /** The props the marker strip named `label` last rendered with. */
+  markerStrip(label: string): MarkerStripProps;
 }
 
 /** `bitmap` answers captureFrame and renderPhotoFrame; without it they never
@@ -138,7 +160,9 @@ export function fakeApi(
   bitmap?: () => Promise<ImageBitmap>,
   float?: () => Promise<FloatFrame | null>,
 ): Rig {
+  markerStrips.clear();
   const commits: string[] = [];
+  const details: string[] = [];
   const captures: Record<string, unknown>[] = [];
   const floatCaptures: FloatCaptureOptions[] = [];
   const measures: { photoId: string; paramBag: Record<string, unknown> }[] = [];
@@ -164,14 +188,20 @@ export function fakeApi(
     getParam: (key) => develop.getState().paramBag[key],
     getParams: () => develop.getState().paramBag,
     setParams: (patch) => develop.getState().setDynParams(patch),
-    commit: (label) => void develop.getState().commitEdit(label),
+    commit: (label, options) => {
+      if (options?.detail) details.push(`${label}: ${options.detail}`);
+      void develop.getState().commitEdit(label);
+    },
   };
   const maskScope = (store: StoreApi<{ bag: Record<string, unknown> }>): ParamScope => ({
     maskId: "mask-1",
     getParam: (key) => store.getState().bag[key],
     getParams: () => store.getState().bag,
     setParams: (patch) => store.setState((s) => ({ bag: { ...s.bag, ...patch } })),
-    commit: (label) => void commits.push(`mask: ${label}`),
+    commit: (label, options) => {
+      if (options?.detail) details.push(`mask: ${label}: ${options.detail}`);
+      commits.push(`mask: ${label}`);
+    },
   });
   const api: SafelightAPI = {
     version: 1,
@@ -228,6 +258,7 @@ export function fakeApi(
     api,
     develop,
     commits,
+    details,
     captures,
     floatCaptures,
     measures,
@@ -238,5 +269,10 @@ export function fakeApi(
     held: () => pick.getState().tool,
     dropPickDrag: () => pick.setState({ tool: null }),
     inMask,
+    markerStrip: (label) => {
+      const props = markerStrips.get(label);
+      if (!props) throw new Error(`no marker strip "${label}"`);
+      return props;
+    },
   };
 }

@@ -131,3 +131,24 @@ describe("levels stage", () => {
     for (const key of UNIFORM_KEYS) expect(helpers).not.toMatch(new RegExp(`\\b${key}\\b`));
   });
 });
+
+describe("display", () => {
+  const uniform = (key: string) => {
+    const found = levelsStage().uniforms?.find((u) => u.key === key);
+    if (!found) throw new Error(key);
+    return found;
+  };
+
+  it("shows every level on the fields' 0 to 255 scale, to a tenth", () => {
+    for (const channel of ["value", "red", "green", "blue"]) {
+      for (const field of ["LowInput", "HighInput", "LowOutput", "HighOutput"]) {
+        expect(uniform(`${channel}${field}`).display).toEqual({ scale: 255, decimals: 1 });
+      }
+      expect(uniform(`${channel}Gamma`).display).toBeUndefined();
+    }
+  });
+
+  it("names the switches as the toggles read", () => {
+    for (const key of SWITCHES) expect(uniform(key).display).toEqual({ options: ["Off", "On"] });
+  });
+});

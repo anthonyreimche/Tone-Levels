@@ -12,11 +12,12 @@
 // Levels, its masks' included, so they show only in the dock.
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { GradientBar, HandleBar, HistogramView, inputBarGradient, outputBarGradient } from "./Bars";
+import { HistogramView, inputBarGradient, outputBarGradient } from "./Bars";
 import { capturePreLevelsFrame, measureSignature, sameSignature, startLiveSampler } from "./capture";
 import { autoInputLevels, resetChannel, type PickPoint, type PickScope } from "./config";
 import {
   DISPLAY_SCALE,
+  shown,
   INPUT_HANDLES,
   dragInput,
   dragOutput,
@@ -26,6 +27,7 @@ import {
 } from "./handles";
 import { histogramsFromRgba } from "./histogram";
 import { CHANNELS, GAMMA_MAX, GAMMA_MIN, clamp, withChannel, type Channel, type ChannelLevels, type LevelsParams } from "./model";
+import { gammaHandlePosition } from "./handles";
 import { bagPatch, inputRange, processVersion, readParams, type Range } from "./params";
 import { api, h } from "./runtime";
 import { store } from "./store";
@@ -54,7 +56,14 @@ interface TypedEdit {
 }
 
 const asChannel = (v: string): Channel => CHANNELS.find((c) => c === v) ?? "value";
-const shown = (v: number) => Math.round(v * DISPLAY_SCALE * 10) / 10;
+/** A handle as a screen reader reads it: on the fields' 0–255 scale. */
+const readOut = (v: number) => String(shown(v));
+/** The grey handle stands for gamma, so it reads as the gamma the field shows;
+ *  a black or white handle stacked on it reads as its own level. */
+const inputReadOut = (ch: ChannelLevels) => (v: number) =>
+  v !== ch.lowInput && v !== ch.highInput && v === gammaHandlePosition(ch) ? String(Math.round(ch.gamma * 100) / 100) : readOut(v);
+const INPUT_HANDLE_LABELS = ["Low input handle", "Gamma handle", "High input handle"];
+const OUTPUT_HANDLE_LABELS = ["Low output handle", "High output handle"];
 
 /** A typed number, with a decimal comma taken as a point; null for text that
  *  isn't one, such as a lone minus sign mid-typing. */
@@ -104,7 +113,7 @@ type FieldLabel = (typeof FIELD_LABELS)[number];
 export function LevelsPanel() {
   const { useEffect, useMemo, useRef, useState } = api().react;
   const { Button, Row, Section, SegmentedControl, Select, Stack, TextInput, Toggle, tokens } = api().ui;
-  const { AutoButton, PickerIcon } = api().components;
+  const { AutoButton, PickerIcon, MarkerStrip } = api().components;
   const dev = api().stores.useDevelopStore;
   const scope = api().develop.useParamScope();
   const inMask = scope.maskId !== null;
@@ -142,7 +151,8 @@ export function LevelsPanel() {
   // scope holds now rather than this render's snapshot.
   const live = (): LevelsParams => readParams(scope.getParams(), version);
   const apply = (next: LevelsParams) => scope.setParams(bagPatch(next));
-  const commit = (what: string) => scope.commit(`Tone Levels ${what}`);
+  const commit = (what: string, detail?: string) => scope.commit(`Tone Levels ${what}`, detail ? { detail } : undefined);
+  const channelName = CHANNEL_LABEL[channel];
   const editChannel = (update: (c: ChannelLevels) => ChannelLevels) => {
     const current = live();
     apply(withChannel(current, channel, update(current.channels[channel])));
@@ -252,11 +262,11 @@ export function LevelsPanel() {
     }
     const current = live();
     apply(autoInputLevels(current, histogramsFromRgba(f.data, f.width, f.height, current.linear)));
-    commit("auto input levels");
+    commit("auto input levels", "All channels");
   };
 
-  const gutter = (...children: (ReturnType<typeof h> | null)[]) =>
-    h(Stack, { gap: 2, style: { padding: "0 5px" } }, ...children);
+  // Room for the end knobs, which overhang the track by half their width.
+  const gutter = (bar: ReturnType<typeof h>) => h("div", { style: { padding: "0 5px" } }, bar);
 
   // Inset as the core panels are in the dock; a mask's card insets its own.
   return h(
@@ -283,7 +293,7 @@ export function LevelsPanel() {
           title: "Reset this channel's levels",
           onClick: () => {
             apply(resetChannel(live(), channel));
-            commit("reset channel");
+            commit("reset channel", channelName);
           },
         },
         // One word: "Reset Channel" squeezed the Channel select to its first
@@ -324,19 +334,25 @@ export function LevelsPanel() {
             }),
       },
       gutter(
-        inMask ? null : h(HistogramView, { bins: hist ? hist[channel] : null, scale, channel, axis }),
-        h(GradientBar, { background: inputBarGradient(p, channel, axis), label: "Input levels" }),
-        h(HandleBar, {
-          label: "Input levels handles",
-          positions: inputHandlePositions(ch),
-          axis,
-          onDrag: (i: number, pos: number) => {
+        h(MarkerStrip, {
+          label: "Input levels",
+          handleLabels: INPUT_HANDLE_LABELS,
+          values: inputHandlePositions(ch),
+          min: axis.min,
+          max: axis.max,
+          keyStep: 1 / DISPLAY_SCALE,
+          formatValue: inputReadOut(ch),
+          gradient: inputBarGradient(p, channel, axis),
+          backdrop: inMask ? undefined : h(HistogramView, { bins: hist ? hist[channel] : null, scale, channel, axis }),
+          onChange: (values: number[], moved: number | "span") => {
+            if (moved === "span") return;
             setHeldAxis((held) => held ?? axis);
-            editChannel((c) => dragInput(c, INPUT_HANDLES[i], pos, range));
+            editChannel((c) => dragInput(c, INPUT_HANDLES[moved], values[moved], range));
           },
-          onRelease: () => {
+          onCommit: () => {
             setHeldAxis(null);
-            commit("input levels");
+            const now = live().channels[channel];
+            commit("input levels", `${channelName} input ${shown(now.lowInput)}–${shown(now.highInput)} · gamma ${Math.round(now.gamma * 100) / 100}`);
           },
         }),
       ),
@@ -362,12 +378,23 @@ export function LevelsPanel() {
       Section,
       { title: "Output Levels" },
       gutter(
-        h(GradientBar, { background: outputBarGradient(channel), label: "Output levels" }),
-        h(HandleBar, {
-          label: "Output levels handles",
-          positions: outputHandlePositions(ch),
-          onDrag: (i: number, pos: number) => editChannel((c) => dragOutput(c, i === 0 ? "low" : "high", pos)),
-          onRelease: () => commit("output levels"),
+        h(MarkerStrip, {
+          label: "Output levels",
+          handleLabels: OUTPUT_HANDLE_LABELS,
+          values: outputHandlePositions(ch),
+          min: 0,
+          max: 1,
+          keyStep: 1 / DISPLAY_SCALE,
+          formatValue: readOut,
+          gradient: outputBarGradient(channel),
+          onChange: (values: number[], moved: number | "span") => {
+            if (moved === "span") return;
+            editChannel((c) => dragOutput(c, moved === 0 ? "low" : "high", values[moved]));
+          },
+          onCommit: () => {
+            const now = live().channels[channel];
+            commit("output levels", `${channelName} output ${shown(now.lowOutput)}–${shown(now.highOutput)}`);
+          },
         }),
       ),
       h(

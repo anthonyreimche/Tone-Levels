@@ -1,10 +1,10 @@
-// The Levels dialogue's drawn parts: the histogram, the input and output bars
-// and the handle bars under them, as plain DOM and SVG so theme colours apply
+// The Levels dialogue's drawn parts: the histogram the input markers stand
+// on, and the input and output bars' colours, which core's marker strips draw
+// as bands under their markers. The histogram is SVG so theme colours apply
 // through CSS variables (in `style`: presentation attributes don't resolve
 // them). The geometry and the handle rules live in histogram.ts and handles.ts.
 
-import type { PointerEvent as ReactPointerEvent } from "react";
-import { barPosition, fromBar, pickHandle, toBar } from "./handles";
+import { fromBar } from "./handles";
 import { BINS, histogramPath, spikeHeights, type HistogramScale } from "./histogram";
 import { clamp, mapInput, type Channel, type LevelsParams } from "./model";
 import { UNIT, type Range } from "./params";
@@ -62,112 +62,8 @@ export function HistogramView({ bins, scale, channel, axis = UNIT }: HistogramVi
       "aria-label": "Histogram",
       viewBox: `${axis.min * BINS} 0 ${(axis.max - axis.min) * BINS} ${PLOT_HEIGHT}`,
       preserveAspectRatio: "none",
-      style: {
-        display: "block",
-        width: "100%",
-        height: PLOT_HEIGHT,
-        background: tokens.surface0,
-        border: `1px solid ${tokens.border}`,
-        boxSizing: "border-box",
-      },
+      style: { display: "block", width: "100%", height: PLOT_HEIGHT },
     },
     path === null ? null : h("path", { d: path, style: { fill } }),
-  );
-}
-
-export function GradientBar({ background, label }: { background: string; label: string }) {
-  return h("div", { role: "img", "aria-label": label, style: { height: 8, background, border: `1px solid ${api().ui.tokens.border}` } });
-}
-
-export interface HandleBarProps {
-  label: string;
-  /** Handle values, placed along `axis`. */
-  positions: readonly (number | null)[];
-  axis?: Range;
-  onDrag(index: number, pos: number): void;
-  onRelease(): void;
-}
-
-const HANDLE_FILL = ["#000000", "#808080", "#ffffff"];
-
-/** Half a handle's width: how far the end handles overhang the track. */
-const HANDLE_HALF = 5;
-
-/** GIMP's handle bar: a press takes the nearest handle and moves it to the
- *  pointer, the drag follows, release ends the gesture. Handles at the ends
- *  overhang the track by half their width, so the hit area overhangs it as
- *  far (into the 5 px gutter its parent leaves) and a press on an end
- *  handle's outer half lands. Positions are measured on the track itself,
- *  whose box is in the same client px as the pointer under any UI scale. */
-export function HandleBar({ label, positions, axis = UNIT, onDrag, onRelease }: HandleBarProps) {
-  const { useRef } = api().react;
-  const { tokens } = api().ui;
-  const active = useRef<number | null>(null);
-  const track = useRef<HTMLDivElement | null>(null);
-  const at = (e: ReactPointerEvent<HTMLDivElement>) =>
-    fromBar(axis, barPosition(e.clientX, (track.current ?? e.currentTarget).getBoundingClientRect()));
-  const finish = () => {
-    if (active.current === null) return;
-    active.current = null;
-    onRelease();
-  };
-
-  return h(
-    "div",
-    {
-      role: "group",
-      "aria-label": label,
-      style: { position: "relative", height: 10, marginLeft: -HANDLE_HALF, marginRight: -HANDLE_HALF, touchAction: "none" },
-      onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (e.button !== 0) return;
-        const pos = at(e);
-        const index = pickHandle(positions, pos);
-        if (index < 0) return;
-        active.current = index;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        onDrag(index, pos);
-      },
-      onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (active.current !== null) onDrag(active.current, at(e));
-      },
-      onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (active.current === null) return;
-        e.currentTarget.releasePointerCapture(e.pointerId);
-        finish();
-      },
-      onLostPointerCapture: finish,
-    },
-    h(
-      "div",
-      {
-        ref: track,
-        "data-track": "",
-        style: { position: "absolute", top: 0, bottom: 0, left: HANDLE_HALF, right: HANDLE_HALF, pointerEvents: "none" },
-      },
-      ...positions.map((pos, i) =>
-        pos === null
-          ? null
-          : h(
-              "svg",
-              {
-                key: i,
-                "data-handle": i,
-                "data-pos": pos,
-                width: 10,
-                height: 9,
-                viewBox: "0 0 10 9",
-                style: {
-                  position: "absolute",
-                  top: 0,
-                  left: `${toBar(axis, pos) * 100}%`,
-                  marginLeft: -HANDLE_HALF,
-                  overflow: "visible",
-                  pointerEvents: "none",
-                },
-              },
-              h("path", { d: "M5 0.5L9.5 8.5H0.5Z", style: { fill: HANDLE_FILL[i], stroke: tokens.textSecondary, strokeWidth: 1 } }),
-            ),
-      ),
-    ),
   );
 }

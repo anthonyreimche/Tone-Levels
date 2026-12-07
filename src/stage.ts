@@ -5,8 +5,9 @@
 // differs from its default, so an untouched photo renders bit-exact, and the
 // stage is left out of the build altogether while every key holds it.
 
-import { KEY_SPECS, STAGE_ID, keyRange } from "./params";
-import type { ProcessingStageContribution, UniformDeclaration } from "./safelight";
+import { DISPLAY_SCALE } from "./handles";
+import { KEY_SPECS, STAGE_ID, SWITCHES, keyRange } from "./params";
+import type { ParamDisplay, ProcessingStageContribution, UniformDeclaration } from "./safelight";
 
 /** A GLSL float literal at full single precision, always with a decimal
  *  point (GLSL ES never promotes an integer literal to float). */
@@ -74,14 +75,25 @@ ${levels(1)}
 }
 `;
 
+const displayOf = (key: string): ParamDisplay | undefined =>
+  (SWITCHES as readonly string[]).includes(key)
+    ? { options: ["Off", "On"] }
+    : key.endsWith("Gamma")
+      ? undefined
+      : { scale: DISPLAY_SCALE, decimals: 1 };
+
 function uniforms(): UniformDeclaration[] {
-  return KEY_SPECS.map((s) => ({
-    key: s.key,
-    glslType: "float",
-    default: s.default,
-    range: { ...s.full, step: s.step },
-    label: s.label,
-  }));
+  return KEY_SPECS.map((s) => {
+    const display = displayOf(s.key);
+    return {
+      key: s.key,
+      glslType: "float",
+      default: s.default,
+      range: { ...s.full, step: s.step },
+      label: s.label,
+      ...(display ? { display } : {}),
+    };
+  });
 }
 
 export function levelsStage(): ProcessingStageContribution {

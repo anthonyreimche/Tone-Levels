@@ -9,8 +9,9 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as React from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { measureSignature } from "../src/capture";
+import { inputBarGradient, outputBarGradient } from "../src/Bars";
 import { autoInputLevels } from "../src/config";
 import { gammaHandlePosition } from "../src/handles";
 import { histogramsFromRgba } from "../src/histogram";
@@ -23,10 +24,6 @@ import type { DevelopParams } from "../src/safelight";
 import { initStore, store, type MeasureSignature } from "../src/store";
 import { fakeApi, fakeBitmap, versionedParams, type Rig } from "./support/fake-api";
 
-beforeAll(() => {
-  Element.prototype.setPointerCapture = () => undefined;
-  Element.prototype.releasePointerCapture = () => undefined;
-});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -51,16 +48,21 @@ function signature(over: Partial<MeasureSignature> = {}): MeasureSignature {
   return { ...current, ...over };
 }
 
-const box = (left: number, width: number): DOMRect => ({ left, top: 0, width, height: 10, right: left + width, bottom: 10, x: left, y: 0, toJSON: () => ({}) });
+/** Core's marker strip named `label` moving handle `index` to each value in
+ *  turn, held to its track as core holds a drag, live. */
+function slide(label: string, index: number, ...to: number[]) {
+  for (const v of to)
+    act(() => {
+      const { values, min = 0, max = 100, onChange } = rig.markerStrip(label);
+      const next = [...values];
+      next[index] = Math.min(max, Math.max(min, v));
+      onChange(next, index);
+    });
+}
 
-/** A handle bar whose track is 255 px wide at the origin, so clientX is the
- *  0–255 value; its hit area overhangs the track by half a handle each side. */
-function bar(label: string): HTMLElement {
-  const el = screen.getByLabelText(label);
-  el.getBoundingClientRect = () => box(-5, 265);
-  const track = el.querySelector<HTMLElement>("[data-track]");
-  if (track) track.getBoundingClientRect = () => box(0, 255);
-  return el;
+/** The gesture's end, which core reports once. */
+function release(label: string) {
+  act(() => rig.markerStrip(label).onCommit?.());
 }
 
 /** The nearest ancestor of `a` that also holds `b`. */
@@ -164,28 +166,42 @@ describe("LevelsPanel", () => {
       expect(screen.getByLabelText(label).querySelector("[data-picker-icon]")).toBeTruthy();
   });
 
-  it("takes a press anywhere on an end handle: the hit area overhangs the track by half a handle", () => {
-    mount();
-    for (const label of ["Input levels handles", "Output levels handles"]) {
-      const group = screen.getByLabelText(label);
-      const track = group.querySelector<HTMLElement>("[data-track]");
-      expect(track).not.toBeNull();
-      expect(group.style.marginLeft).toBe("-5px");
-      expect(group.style.marginRight).toBe("-5px");
-      expect(track?.style.left).toBe("5px");
-      expect(track?.style.right).toBe("5px");
-      expect(track?.querySelectorAll("[data-handle]").length).toBeGreaterThan(0);
+  it("draws the input and output levels as core's marker strips over their bars, the histogram the input's graph", () => {
+    mount({ [qualified("valueGamma")]: 2 });
+    const input = rig.markerStrip("Input levels");
+    const output = rig.markerStrip("Output levels");
+    expect(input.values).toEqual([0, gammaHandlePosition({ ...DEFAULT_CHANNEL, gamma: 2 }), 1]);
+    expect(input.handleLabels).toEqual(["Low input handle", "Gamma handle", "High input handle"]);
+    expect([input.min, input.max]).toEqual([0, 1]);
+    expect(input.gradient).toBe(inputBarGradient(params(), "value"));
+    expect(screen.getByLabelText("Input levels").contains(screen.getByLabelText("Histogram"))).toBe(true);
+    expect(output.values).toEqual([0, 1]);
+    expect(output.handleLabels).toEqual(["Low output handle", "High output handle"]);
+    expect([output.min, output.max]).toEqual([0, 1]);
+    expect(output.gradient).toBe(outputBarGradient("value"));
+    expect(output.backdrop).toBeUndefined();
+    for (const s of [input, output]) {
+      expect(s.minGap).toBeUndefined();
+      expect(s.span).toBeUndefined();
+      expect(s.keyStep).toBe(1 / 255);
     }
+    expect(output.formatValue?.(0.5)).toBe("127.5");
   });
 
-  it("places a press along the track, not along the wider hit area", () => {
+  it("reads the gamma handle as the gamma the field shows, the black and white handles as 0-255 levels", () => {
+    mount({ [qualified("valueGamma")]: 0.96, [qualified("valueLowInput")]: 0.2 });
+    const input = rig.markerStrip("Input levels");
+    const [low, grey, high] = input.values;
+    expect(input.formatValue?.(grey)).toBe("0.96");
+    expect(input.formatValue?.(low)).toBe("51");
+    expect(input.formatValue?.(high)).toBe("255");
+  });
+
+  it("follows the channel: its bars and its histogram's colour", () => {
     mount();
-    const el = bar("Input levels handles");
-    fireEvent.pointerDown(el, { clientX: -3, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(el, { clientX: 51, pointerId: 1 });
-    fireEvent.pointerUp(el, { pointerId: 1 });
-    expect(params().channels.value.lowInput).toBeCloseTo(0.2, 12);
-    expect(rig.commits).toEqual(["Tone Levels input levels"]);
+    act(() => store().getState().setChannel("red"));
+    expect(rig.markerStrip("Input levels").gradient).toBe(inputBarGradient(params(), "red"));
+    expect(rig.markerStrip("Output levels").gradient).toBe(outputBarGradient("red"));
   });
 
   it("gives every field one width that holds the whole 0–255 range at a tenth and a caret, growing only past it", () => {
@@ -199,12 +215,10 @@ describe("LevelsPanel", () => {
 
   it("keeps the fields' width while a handle drag changes their values", () => {
     mount();
-    const el = bar("Input levels handles");
-    fireEvent.pointerDown(el, { clientX: 0, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(el, { clientX: 47.7, pointerId: 1 });
-    expect(screen.getByLabelText<HTMLInputElement>("Low input").value).toBe("47.7");
+    slide("Input levels", 0, 0, 48 / 255);
+    expect(screen.getByLabelText<HTMLInputElement>("Low input").value).toBe("48");
     for (const label of FIELDS) expect(screen.getByLabelText<HTMLInputElement>(label).style.width).toBe("calc(5ch + 8px)");
-    fireEvent.pointerUp(el, { pointerId: 1 });
+    release("Input levels");
   });
 
   it("takes text with no spinner, which would cover the value and take its room", () => {
@@ -218,11 +232,9 @@ describe("LevelsPanel", () => {
 
   it("shows a dragged value whole in every field at full width, in the default type and under Larger text", () => {
     mount();
-    const el = bar("Input levels handles");
-    fireEvent.pointerDown(el, { clientX: 255, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(el, { clientX: 230.4, pointerId: 1 });
-    expect(screen.getByLabelText<HTMLInputElement>("High input").value).toBe("230.4");
-    fireEvent.pointerUp(el, { pointerId: 1 });
+    slide("Input levels", 2, 1, 230 / 255);
+    expect(screen.getByLabelText<HTMLInputElement>("High input").value).toBe("230");
+    release("Input levels");
     const widths = new Set(FIELDS.map((label) => screen.getByLabelText<HTMLInputElement>(label).style.width));
     expect(widths.size).toBe(1);
     for (const label of FIELDS) {
@@ -361,33 +373,51 @@ describe("LevelsPanel", () => {
 
   it("writes a handle drag live and commits it once on release", () => {
     mount();
-    const el = bar("Input levels handles");
-    fireEvent.pointerDown(el, { clientX: 51, pointerId: 1, button: 0 });
+    slide("Input levels", 0, 51 / 255);
     expect(params().channels.value.lowInput).toBeCloseTo(0.2, 12);
-    fireEvent.pointerMove(el, { clientX: 76.5, pointerId: 1 });
-    expect(params().channels.value.lowInput).toBeCloseTo(0.3, 12);
+    slide("Input levels", 0, 77 / 255);
+    expect(params().channels.value.lowInput).toBeCloseTo(77 / 255, 12);
     expect(rig.commits).toEqual([]);
-    fireEvent.pointerUp(el, { pointerId: 1 });
+    release("Input levels");
+    expect(rig.commits).toEqual(["Tone Levels input levels"]);
+  });
+
+  it("says what a drag set, as the fields show it", () => {
+    mount();
+    slide("Input levels", 0, 51 / 255);
+    release("Input levels");
+    expect(rig.details).toEqual(["Tone Levels input levels: Value input 51–255 · gamma 1"]);
+  });
+
+  it("says what an output drag set", () => {
+    mount();
+    slide("Output levels", 1, 200 / 255);
+    release("Output levels");
+    expect(rig.details).toEqual(["Tone Levels output levels: Value output 0–200"]);
+  });
+
+  it("moves gamma with the grey handle, as GIMP's display units round it", () => {
+    mount();
+    slide("Input levels", 1, 0.25);
+    release("Input levels");
+    expect(params().channels.value.gamma).toBe(3.16);
     expect(rig.commits).toEqual(["Tone Levels input levels"]);
   });
 
   it("holds black at or below white", () => {
     mount({ [qualified("valueHighInput")]: 0.4 });
-    const el = bar("Input levels handles");
-    fireEvent.pointerDown(el, { clientX: 5, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(el, { clientX: 200, pointerId: 1 });
-    fireEvent.pointerUp(el, { pointerId: 1 });
+    slide("Input levels", 0, 5 / 255, 200 / 255);
+    release("Input levels");
     expect(params().channels.value.lowInput).toBe(0.4);
   });
 
   it("lets the output handles cross, which inverts", () => {
     mount({ [qualified("valueLowOutput")]: 0.2 });
-    const el = bar("Output levels handles");
-    fireEvent.pointerDown(el, { clientX: 250, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(el, { clientX: 0, pointerId: 1 });
-    fireEvent.pointerUp(el, { pointerId: 1 });
+    slide("Output levels", 1, 250 / 255, 0);
+    release("Output levels");
     expect(params().channels.value.highOutput).toBe(0);
     expect(params().channels.value.lowOutput).toBe(0.2);
+    expect(rig.commits).toEqual(["Tone Levels output levels"]);
   });
 
   it("moves the grey handle with black and white", () => {
@@ -395,7 +425,7 @@ describe("LevelsPanel", () => {
     const low = screen.getByLabelText("Low input");
     fireEvent.change(low, { target: { value: "102" } });
     fireEvent.keyDown(low, { key: "Enter" });
-    const grey = screen.getByLabelText("Input levels handles").querySelector('[data-handle="1"]');
+    const grey = screen.getByLabelText("Input levels").querySelector('[data-handle="1"]');
     const expected = gammaHandlePosition({ ...DEFAULT_CHANNEL, lowInput: 0.4, gamma: 2 });
     expect(Number(grey?.getAttribute("data-pos"))).toBeCloseTo(expected, 12);
   });
@@ -631,7 +661,7 @@ describe("LevelsPanel on a version 2 photo", () => {
     initStore();
     render(React.createElement(LevelsPanel));
   }
-  const handle = (i: number) => screen.getByLabelText("Input levels handles").querySelector<SVGElement>(`[data-handle="${i}"]`);
+  const handle = (i: number) => screen.getByLabelText("Input levels").querySelector<SVGElement>(`[data-handle="${i}"]`);
 
   it("shows a white point above 1 past 255 at the end of a widened axis", () => {
     mountAt(2, { [qualified("valueHighInput")]: 1.6 });
@@ -674,14 +704,12 @@ describe("LevelsPanel on a version 2 photo", () => {
 
   it("holds the axis still while a handle drags, and fits it again on release", () => {
     mountAt(2, { [qualified("valueHighInput")]: 1.6 });
-    const el = bar("Input levels handles");
-    fireEvent.pointerDown(el, { clientX: 255, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(el, { clientX: 127.5, pointerId: 1 });
+    slide("Input levels", 2, 1.6, 0.8);
     expect(readParams(rig.develop.getState().paramBag, 2).channels.value.highInput).toBeCloseTo(0.8, 12);
-    fireEvent.pointerMove(el, { clientX: 127.5, pointerId: 1 });
+    slide("Input levels", 2, 0.8);
     expect(readParams(rig.develop.getState().paramBag, 2).channels.value.highInput).toBeCloseTo(0.8, 12);
     expect(handle(2)?.style.left).toBe("50%");
-    fireEvent.pointerUp(el, { pointerId: 1 });
+    release("Input levels");
     expect(handle(2)?.style.left).toBe("80%");
     expect(rig.commits).toEqual(["Tone Levels input levels"]);
   });
@@ -747,11 +775,9 @@ describe("LevelsPanel in a mask", () => {
 
   it("writes a handle drag to the mask, leaves the photo's levels alone, and commits once", () => {
     const mask = mountInMask();
-    const handles = bar("Input levels handles");
-    fireEvent.pointerDown(handles, { clientX: 51, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(handles, { clientX: 76.5, pointerId: 1 });
-    fireEvent.pointerUp(handles, { pointerId: 1 });
-    expect(readParams(mask.getState().bag).channels.value.lowInput).toBeCloseTo(0.3, 12);
+    slide("Input levels", 0, 51 / 255, 77 / 255);
+    release("Input levels");
+    expect(readParams(mask.getState().bag).channels.value.lowInput).toBeCloseTo(77 / 255, 12);
     expect(rig.develop.getState().paramBag).toEqual({});
     expect(rig.commits).toEqual(["mask: Tone Levels input levels"]);
   });

@@ -123,25 +123,25 @@ var s = "tone-levels", c = `${s}.levels`, l = [
 	full: f,
 	step: 1,
 	label: te[e]
-}))], _ = g.map((e) => e.key), v = new Map(g.map((e) => [e.key, e])), y = (e) => `${c}.${e}`;
-function ne(e) {
+}))], ne = g.map((e) => e.key), _ = new Map(g.map((e) => [e.key, e])), v = (e) => `${c}.${e}`;
+function re(e) {
 	let t = e.processVersion;
 	return typeof t == "number" && Number.isFinite(t) ? t : 1;
 }
-var b = (e, t) => t >= 2 ? e.full : e, re = (e) => e >= 2 ? p : f;
-function x(e, t, n) {
-	let i = v.get(t);
+var y = (e, t) => t >= 2 ? e.full : e, ie = (e) => e >= 2 ? p : f;
+function b(e, t, n) {
+	let i = _.get(t);
 	if (!i) throw Error(`[tone-levels] unknown key ${t}`);
-	let a = e[y(t)], { min: o, max: s } = b(i, n);
+	let a = e[v(t)], { min: o, max: s } = y(i, n);
 	return typeof a == "number" && Number.isFinite(a) ? r(a, o, s) : i.default;
 }
-function S(e, t = 1) {
+function x(e, t = 1) {
 	let n = (n) => ({
-		lowInput: x(e, h(n, "LowInput"), t),
-		highInput: x(e, h(n, "HighInput"), t),
-		gamma: x(e, h(n, "Gamma"), t),
-		lowOutput: x(e, h(n, "LowOutput"), t),
-		highOutput: x(e, h(n, "HighOutput"), t)
+		lowInput: b(e, h(n, "LowInput"), t),
+		highInput: b(e, h(n, "HighInput"), t),
+		gamma: b(e, h(n, "Gamma"), t),
+		lowOutput: b(e, h(n, "LowOutput"), t),
+		highOutput: b(e, h(n, "HighOutput"), t)
 	});
 	return {
 		channels: {
@@ -150,22 +150,22 @@ function S(e, t = 1) {
 			green: n("green"),
 			blue: n("blue")
 		},
-		clampInput: x(e, "clampInput", t) > .5,
-		clampOutput: x(e, "clampOutput", t) > .5,
-		linear: x(e, "linear", t) > .5
+		clampInput: b(e, "clampInput", t) > .5,
+		clampOutput: b(e, "clampOutput", t) > .5,
+		linear: b(e, "linear", t) > .5
 	};
 }
-function ie(t) {
+function ae(t) {
 	let n = {};
-	for (let r of e) for (let e of l) n[y(h(r, e))] = t.channels[r][d[e]];
-	return n[y("clampInput")] = +!!t.clampInput, n[y("clampOutput")] = +!!t.clampOutput, n[y("linear")] = +!!t.linear, n;
+	for (let r of e) for (let e of l) n[v(h(r, e))] = t.channels[r][d[e]];
+	return n[v("clampInput")] = +!!t.clampInput, n[v("clampOutput")] = +!!t.clampOutput, n[v("linear")] = +!!t.linear, n;
 }
-function C() {
+function S() {
 	let e = {};
-	for (let t of g) e[y(t.key)] = t.default;
+	for (let t of g) e[v(t.key)] = t.default;
 	return e;
 }
-var ae = [
+var C = (e) => Math.round(e * 255 * 10) / 10, oe = [
 	"low",
 	"gamma",
 	"high"
@@ -181,23 +181,16 @@ function T(e, t) {
 	let s = 1 / 10 ** ((a - (n + o)) / o);
 	return Math.floor(s * 100 + .5) / 100;
 }
-function oe(e, t) {
-	let n = -1, r = Infinity;
-	return e.forEach((e, i) => {
-		if (e === null) return;
-		let a = t - e;
-		(Math.abs(a) < r || Math.abs(a) === r && a > 0) && (n = i, r = Math.abs(a));
-	}), n;
-}
+var E = (e) => Math.round(e * 255) / 255;
 function se(e, n, i, a = f) {
 	let o = r(i, a.min, a.max);
 	if (n === "low") return {
 		...e,
-		lowInput: Math.min(o, e.highInput)
+		lowInput: Math.min(E(o), e.highInput)
 	};
 	if (n === "high") return {
 		...e,
-		highInput: Math.max(o, e.lowInput)
+		highInput: Math.max(E(o), e.lowInput)
 	};
 	let s = T(e, o);
 	return s === null ? e : {
@@ -209,10 +202,10 @@ function ce(e, t, n) {
 	let i = r(n, 0, 1);
 	return t === "low" ? {
 		...e,
-		lowOutput: i
+		lowOutput: E(i)
 	} : {
 		...e,
-		highOutput: i
+		highOutput: E(i)
 	};
 }
 function le(e) {
@@ -223,11 +216,7 @@ function le(e) {
 	];
 }
 function ue(e) {
-	return [
-		e.lowOutput,
-		null,
-		e.highOutput
-	];
+	return [e.lowOutput, e.highOutput];
 }
 function de(e) {
 	return {
@@ -235,11 +224,8 @@ function de(e) {
 		max: Math.max(1, e.lowInput, e.highInput)
 	};
 }
-var E = (e, t) => (t - e.min) / (e.max - e.min), D = (e, t) => e.min + t * (e.max - e.min);
-function O(e, t) {
-	return t.width <= 0 ? 0 : r((e - t.left) / t.width, 0, 1);
-}
-function fe(e) {
+var D = (e, t) => e.min + t * (e.max - e.min);
+function O(e) {
 	let t = a(Math.max(0, e - .5) / 255) * 255, n = a(Math.min(255, e + .5) / 255) * 255, r = [];
 	for (let e = Math.floor(t + .5); e <= Math.min(255, Math.floor(n + .5)); e++) {
 		let i = Math.min(n, e + .5) - Math.max(t, e - .5);
@@ -250,7 +236,7 @@ function fe(e) {
 	}
 	return r;
 }
-var k = Array.from({ length: 256 }, (e, t) => fe(t));
+var k = Array.from({ length: 256 }, (e, t) => O(t));
 function A(e) {
 	let t = /* @__PURE__ */ new Float64Array(256);
 	for (let n = 0; n < 256; n++) {
@@ -259,7 +245,7 @@ function A(e) {
 	}
 	return t;
 }
-function pe(e, t, n, r) {
+function fe(e, t, n, r) {
 	let i = /* @__PURE__ */ new Float64Array(256), a = /* @__PURE__ */ new Float64Array(256), o = /* @__PURE__ */ new Float64Array(256), s = /* @__PURE__ */ new Float64Array(256);
 	for (let r = 0, c = t * n; r < c; r++) {
 		let t = r * 4, n = e[t], c = e[t + 1], l = e[t + 2];
@@ -277,7 +263,7 @@ function pe(e, t, n, r) {
 		blue: s
 	};
 }
-function me(e, t) {
+function pe(e, t) {
 	let n = 0;
 	for (let t = 0; t < e.length; t++) e[t] > n && (n = e[t]);
 	let r = new Float64Array(e.length), i = t === "log" ? n > 0 ? Math.log(n) : 1 : n;
@@ -290,7 +276,7 @@ function me(e, t) {
 	return r;
 }
 var j = (e) => Math.round(e * 10) / 10;
-function M(e, t, n) {
+function me(e, t, n) {
 	let r = e.length, i = "";
 	for (let a = 0; a < r; a++) {
 		let o = e[a];
@@ -302,25 +288,25 @@ function M(e, t, n) {
 }
 //#endregion
 //#region src/runtime.ts
-var N = null;
-function P(e) {
-	N = e;
+var M = null;
+function N(e) {
+	M = e;
 }
-function F() {
-	if (!N) throw Error("[tone-levels] api() called before activate()");
-	return N;
+function P() {
+	if (!M) throw Error("[tone-levels] api() called before activate()");
+	return M;
 }
-function I(e, t, ...n) {
-	return F().react.createElement(e, t, ...n);
+function F(e, t, ...n) {
+	return P().react.createElement(e, t, ...n);
 }
 //#endregion
 //#region src/Bars.ts
-var L = {
+var I = {
 	value: "#ffffff",
 	red: "#ff0000",
 	green: "#00ff00",
 	blue: "#0000ff"
-}, R = (e) => Math.floor(r(e, 0, 1) * 255.999);
+}, L = (e) => Math.floor(r(e, 0, 1) * 255.999);
 function he(e, t, n = f, r = 33) {
 	let a = [];
 	for (let o = 0; o < r; o++) {
@@ -333,116 +319,36 @@ function he(e, t, n = f, r = 33) {
 			i(e.channels.green, c),
 			i(e.channels.blue, c)
 		];
-		a.push(`rgb(${R(l)}, ${R(u)}, ${R(d)}) ${(s * 100).toFixed(2)}%`);
+		a.push(`rgb(${L(l)}, ${L(u)}, ${L(d)}) ${(s * 100).toFixed(2)}%`);
 	}
 	return `linear-gradient(to right, ${a.join(", ")})`;
 }
 function ge(e) {
-	return `linear-gradient(to right, #000000, ${L[e]})`;
+	return `linear-gradient(to right, #000000, ${I[e]})`;
 }
-var z = 64;
+var R = 64;
 function _e({ bins: e, scale: t, channel: n, axis: r = f }) {
-	let { useMemo: i } = F().react, { tokens: a } = F().ui, o = n === "value" ? a.textSecondary : L[n], s = i(() => e ? M(me(e, t), 256, z) : null, [e, t]);
-	return I("svg", {
+	let { useMemo: i } = P().react, { tokens: a } = P().ui, o = n === "value" ? a.textSecondary : I[n], s = i(() => e ? me(pe(e, t), 256, R) : null, [e, t]);
+	return F("svg", {
 		role: "img",
 		"aria-label": "Histogram",
-		viewBox: `${r.min * 256} 0 ${(r.max - r.min) * 256} ${z}`,
+		viewBox: `${r.min * 256} 0 ${(r.max - r.min) * 256} ${R}`,
 		preserveAspectRatio: "none",
 		style: {
 			display: "block",
 			width: "100%",
-			height: z,
-			background: a.surface0,
-			border: `1px solid ${a.border}`,
-			boxSizing: "border-box"
+			height: R
 		}
-	}, s === null ? null : I("path", {
+	}, s === null ? null : F("path", {
 		d: s,
 		style: { fill: o }
 	}));
 }
-function ve({ background: e, label: t }) {
-	return I("div", {
-		role: "img",
-		"aria-label": t,
-		style: {
-			height: 8,
-			background: e,
-			border: `1px solid ${F().ui.tokens.border}`
-		}
-	});
-}
-var B = [
-	"#000000",
-	"#808080",
-	"#ffffff"
-], V = 5;
-function ye({ label: e, positions: t, axis: n = f, onDrag: r, onRelease: i }) {
-	let { useRef: a } = F().react, { tokens: o } = F().ui, s = a(null), c = a(null), l = (e) => D(n, O(e.clientX, (c.current ?? e.currentTarget).getBoundingClientRect())), u = () => {
-		s.current !== null && (s.current = null, i());
-	};
-	return I("div", {
-		role: "group",
-		"aria-label": e,
-		style: {
-			position: "relative",
-			height: 10,
-			marginLeft: -5,
-			marginRight: -5,
-			touchAction: "none"
-		},
-		onPointerDown: (e) => {
-			if (e.button !== 0) return;
-			let n = l(e), i = oe(t, n);
-			i < 0 || (s.current = i, e.currentTarget.setPointerCapture(e.pointerId), r(i, n));
-		},
-		onPointerMove: (e) => {
-			s.current !== null && r(s.current, l(e));
-		},
-		onPointerUp: (e) => {
-			s.current !== null && (e.currentTarget.releasePointerCapture(e.pointerId), u());
-		},
-		onLostPointerCapture: u
-	}, I("div", {
-		ref: c,
-		"data-track": "",
-		style: {
-			position: "absolute",
-			top: 0,
-			bottom: 0,
-			left: V,
-			right: V,
-			pointerEvents: "none"
-		}
-	}, ...t.map((e, t) => e === null ? null : I("svg", {
-		key: t,
-		"data-handle": t,
-		"data-pos": e,
-		width: 10,
-		height: 9,
-		viewBox: "0 0 10 9",
-		style: {
-			position: "absolute",
-			top: 0,
-			left: `${E(n, e) * 100}%`,
-			marginLeft: -5,
-			overflow: "visible",
-			pointerEvents: "none"
-		}
-	}, I("path", {
-		d: "M5 0.5L9.5 8.5H0.5Z",
-		style: {
-			fill: B[t],
-			stroke: o.textSecondary,
-			strokeWidth: 1
-		}
-	})))));
-}
 //#endregion
 //#region src/store.ts
-var H = null;
-function be() {
-	H = F().stores.create((e) => ({
+var z = null;
+function B() {
+	z = P().stores.create((e) => ({
 		frame: null,
 		channel: "value",
 		scale: "linear",
@@ -453,42 +359,42 @@ function be() {
 		setPicking: (t) => e({ picking: t })
 	}));
 }
-function U() {
-	if (!H) throw Error("[tone-levels] store() called before activate()");
-	return H;
+function V() {
+	if (!z) throw Error("[tone-levels] store() called before activate()");
+	return z;
 }
-var W = `${c}.`;
-function G(e) {
+var H = `${c}.`;
+function U(e) {
 	if (!e.photoId) return null;
 	let t = {};
-	for (let n of Object.keys(e.paramBag)) n.startsWith(W) || (t[n] = e.paramBag[n]);
+	for (let n of Object.keys(e.paramBag)) n.startsWith(H) || (t[n] = e.paramBag[n]);
 	return {
 		photoId: e.photoId,
 		params: e.previewParams ?? e.params,
 		bag: t
 	};
 }
-function K(e, t) {
+function W(e, t) {
 	if (e.photoId !== t.photoId || e.params !== t.params) return !1;
 	let n = Object.keys(e.bag);
 	return n.length === Object.keys(t.bag).length && n.every((n) => Object.prototype.hasOwnProperty.call(t.bag, n) && e.bag[n] === t.bag[n]);
 }
-function xe(e) {
+function G(e) {
 	if (typeof e != "object" || !e || !("bag" in e)) return null;
 	let t = e.bag;
-	return typeof t != "object" || !t ? null : Object.keys(t).some((e) => e.startsWith(W)) ? {
+	return typeof t != "object" || !t ? null : Object.keys(t).some((e) => e.startsWith(H)) ? {
 		mask: e,
 		bag: t
 	} : null;
 }
-function q(e) {
+function K(e) {
 	let t = e.masks;
-	if (!Array.isArray(t) || !t.some((e) => xe(e) !== null)) return e;
-	let n = C();
+	if (!Array.isArray(t) || !t.some((e) => G(e) !== null)) return e;
+	let n = S();
 	return {
 		...e,
 		masks: t.map((e) => {
-			let t = xe(e);
+			let t = G(e);
 			return t === null ? e : {
 				...t.mask,
 				bag: {
@@ -499,59 +405,59 @@ function q(e) {
 		})
 	};
 }
-function Se(e) {
-	let t = F(), n = t.stores.useDevelopStore.getState();
-	return t.develop.captureFrame(q(e ?? n.previewParams ?? n.params), { paramBag: C() });
+function q(e) {
+	let t = P(), n = t.stores.useDevelopStore.getState();
+	return t.develop.captureFrame(K(e ?? n.previewParams ?? n.params), { paramBag: S() });
 }
-var J = {
+var ve = {
 	encoding: "perceptual",
 	primaries: "rec709"
-}, Ce = {
+}, ye = {
 	encoding: "linear",
 	primaries: "rec709"
 };
-async function we(e) {
-	let t = F();
+async function J(e) {
+	let t = P();
 	if (!t.develop.captureFloatFrame) return null;
 	let n = t.stores.useDevelopStore.getState();
 	try {
-		return await t.develop.captureFloatFrame(q(n.previewParams ?? n.params), {
+		return await t.develop.captureFloatFrame(K(n.previewParams ?? n.params), {
 			point: "pre-output",
-			space: e ? Ce : J,
-			paramBag: C()
+			space: e ? ye : ve,
+			paramBag: S()
 		});
 	} catch (e) {
 		return console.warn("[tone-levels] float capture failed:", e), null;
 	}
 }
-function Te(e) {
-	let t = F(), n = t.stores.useDevelopStore.getState();
-	return n.photoId ? t.develop.renderPhotoFrame(n.photoId, q(e ?? n.previewParams ?? n.params), {
+function be(e) {
+	let t = P(), n = t.stores.useDevelopStore.getState();
+	return n.photoId ? t.develop.renderPhotoFrame(n.photoId, K(e ?? n.previewParams ?? n.params), {
 		...n.paramBag,
-		...C()
+		...S()
 	}) : Promise.resolve(null);
 }
 var Y = null;
-function Ee(e, t) {
+function xe(e, t) {
 	return Y ??= new OffscreenCanvas(e, t), Y.width !== e && (Y.width = e), Y.height !== t && (Y.height = t), Y.getContext("2d", { willReadFrequently: !0 });
 }
-function De(e, t = 640) {
+function X(e, t = 640) {
 	let { width: n, height: r } = e;
 	if (n < 2 || r < 2) return null;
-	let i = Math.min(1, t / Math.max(n, r)), a = Math.max(1, Math.round(n * i)), o = Math.max(1, Math.round(r * i)), s = Ee(a, o);
+	let i = Math.min(1, t / Math.max(n, r)), a = Math.max(1, Math.round(n * i)), o = Math.max(1, Math.round(r * i)), s = xe(a, o);
 	return s ? (s.clearRect(0, 0, a, o), s.drawImage(e, 0, 0, a, o), {
 		data: s.getImageData(0, 0, a, o).data,
 		width: a,
 		height: o
 	}) : null;
 }
-async function Oe() {
-	let e = G(F().stores.useDevelopStore.getState());
+async function Se() {
+	let e = U(P().stores.useDevelopStore.getState());
 	if (!e) return null;
-	let t = await Te();
+	let t = await be();
 	if (!t) return null;
 	try {
-		let n = De(t);
+		let n = X(t);
 		return n ? {
 			photoId: e.photoId,
 			readback: n,
@@ -561,16 +467,16 @@ async function Oe() {
 		t.close();
 	}
 }
-function ke(e) {
+function Ce(e) {
 	let t = e.throttleMs ?? 150, n = !1, r = !1, i = !1, a = null, o = -Infinity, s = null, c = e.develop.getState(), l = !1, u = (t) => {
 		s = t?.signature ?? null, e.publish(t);
 	}, d = (e) => {
-		let t = G(e), n = G(c);
-		return e.paramBag !== c.paramBag && !!t && !!n && K(t, n);
+		let t = U(e), n = U(c);
+		return e.paramBag !== c.paramBag && !!t && !!n && W(t, n);
 	}, f = () => {
 		a = null;
-		let t = e.develop.getState(), d = G(t);
-		if (n || !d || !l && s && K(s, d)) return;
+		let t = e.develop.getState(), d = U(t);
+		if (n || !d || !l && s && W(s, d)) return;
 		l = !1, c = t;
 		let f = d.photoId, m = () => !n && e.develop.getState().photoId === f;
 		r = !0, o = Date.now(), e.capture(d.params).then((t) => {
@@ -614,24 +520,24 @@ function ke(e) {
 		n = !0, m(), a !== null && clearTimeout(a), a = null;
 	};
 }
-function Ae() {
-	return ke({
-		develop: F().stores.useDevelopStore,
-		capture: (e) => Te(e),
-		readback: (e) => De(e),
-		publish: (e) => U().getState().setFrame(e)
+function we() {
+	return Ce({
+		develop: P().stores.useDevelopStore,
+		capture: (e) => be(e),
+		readback: (e) => X(e),
+		publish: (e) => V().getState().setFrame(e)
 	});
 }
-var je = [
+var Z = [
 	.2224884,
 	.71690369,
 	.06060791
-], Me = [
+], Te = [
 	"red",
 	"green",
 	"blue"
 ];
-function Ne(e, t) {
+function Ee(e, t) {
 	let n = t.length, r = 0;
 	for (let e = 0; e < n; e++) r += t[e];
 	let i = {
@@ -670,12 +576,12 @@ function Ne(e, t) {
 		highInput: s
 	};
 }
-function Pe(e, t) {
+function De(e, t) {
 	let r = o(e, "value", n);
-	for (let e of Me) r = o(r, e, Ne(r.channels[e], t[e]));
+	for (let e of Te) r = o(r, e, Ee(r.channels[e], t[e]));
 	return r;
 }
-function Fe(e, t) {
+function Oe(e, t) {
 	switch (e) {
 		case "value": return Math.max(Math.max(t[0], t[1]), t[2]);
 		case "red": return t[0];
@@ -683,18 +589,18 @@ function Fe(e, t) {
 		case "blue": return t[2];
 	}
 }
-function Ie(e, n, i, a) {
+function ke(e, n, i, a) {
 	if (i === "black") return {
 		...e,
-		lowInput: Fe(n, a)
+		lowInput: Oe(n, a)
 	};
 	if (i === "white") return {
 		...e,
-		highInput: Fe(n, a)
+		highInput: Oe(n, a)
 	};
-	let o = a[0] * je[0] + a[1] * je[1] + a[2] * je[2], s = e.highInput - e.lowInput;
+	let o = a[0] * Z[0] + a[1] * Z[1] + a[2] * Z[2], s = e.highInput - e.lowInput;
 	if (s <= 0) return e;
-	let c = Fe(n, a) - e.lowInput;
+	let c = Oe(n, a) - e.lowInput;
 	if (c < 0) return e;
 	let l = c / s, u = o / s;
 	return u <= 1e-4 || u >= .9999 ? e : {
@@ -702,8 +608,8 @@ function Ie(e, n, i, a) {
 		gamma: r(Math.log(l) / Math.log(u), t, 10)
 	};
 }
-function Le(e, t, n, r, i) {
-	if (n === "channel") return o(e, r, Ie(e.channels[r], r, t, i));
+function Ae(e, t, n, r, i) {
+	if (n === "channel") return o(e, r, ke(e.channels[r], r, t, i));
 	let a = e.channels.value, s = o(e, "value", t === "black" ? {
 		...a,
 		lowInput: 0
@@ -714,24 +620,24 @@ function Le(e, t, n, r, i) {
 		...a,
 		highInput: 1
 	});
-	for (let e of Me) s = o(s, e, Ie(s.channels[e], e, t, i));
+	for (let e of Te) s = o(s, e, ke(s.channels[e], e, t, i));
 	return s;
 }
-function Re(e, t) {
+function je(e, t) {
 	return o(e, t, n);
 }
 //#endregion
 //#region src/Panel.ts
-var ze = {
+var Me = {
 	value: "Value",
 	red: "Red",
 	green: "Green",
 	blue: "Blue"
-}, Be = {
+}, Ne = {
 	black: "#000000",
 	grey: "#808080",
 	white: "#ffffff"
-}, Ve = {
+}, Pe = {
 	channel: {
 		black: "Pick black point for the selected channel",
 		grey: "Pick grey point for the selected channel",
@@ -742,147 +648,148 @@ var ze = {
 		grey: "Pick grey point for all channels",
 		white: "Pick white point for all channels"
 	}
-}, He = (t) => e.find((e) => e === t) ?? "value", X = (e) => Math.round(e * 255 * 10) / 10;
-function Ue(e) {
+}, Fe = (t) => e.find((e) => e === t) ?? "value", Ie = (e) => String(C(e)), Le = (e) => (t) => t !== e.lowInput && t !== e.highInput && t === w(e) ? String(Math.round(e.gamma * 100) / 100) : Ie(t), Re = [
+	"Low input handle",
+	"Gamma handle",
+	"High input handle"
+], ze = ["Low output handle", "High output handle"];
+function Be(e) {
 	let t = e.trim(), n = Number(t.replace(",", "."));
 	return t !== "" && Number.isFinite(n) ? n : null;
 }
-function We(e, t, n) {
+function Ve(e, t, n) {
 	let r = Number((e / t).toFixed(6)), i = n ? Math.floor(r) + 1 : Math.ceil(r) - 1;
 	return Number((i * t).toFixed(2));
 }
-var Ge = (e) => [...e].reduce((e, t) => e + (t === "." ? .5 : t === "-" ? .7 : 1), 0), Ke = Ge("255.5"), qe = .5, Je = 4, Ye = 2;
-function Xe(e) {
-	let t = Math.max(Ke, ...e.map(Ge)) + qe;
+var He = (e) => [...e].reduce((e, t) => e + (t === "." ? .5 : t === "-" ? .7 : 1), 0), Ue = He("255.5"), We = .5, Ge = 4, Ke = 2;
+function qe(e) {
+	let t = Math.max(Ue, ...e.map(He)) + We;
 	return `calc(${Math.round(t * 10) / 10}ch + 8px)`;
 }
-var Ze = [
+var Je = [
 	"Low input",
 	"Gamma",
 	"High input",
 	"Low output",
 	"High output"
 ];
-function Qe() {
-	let { useEffect: n, useMemo: i, useRef: a, useState: s } = F().react, { Button: c, Row: l, Section: u, SegmentedControl: d, Select: f, Stack: p, TextInput: m, Toggle: ee, tokens: te } = F().ui, { AutoButton: h, PickerIcon: g } = F().components, _ = F().stores.useDevelopStore, v = F().develop.useParamScope(), y = v.maskId !== null, b = _((e) => e.photoId), x = _((e) => ne(e.params)), C = re(x), w = U()((e) => e.frame), T = U()((e) => e.channel), oe = U()((e) => e.scale), E = U()((e) => e.picking), D = F().develop.usePickDragHeld(), O = a(null), [fe, k] = s(null), [A, me] = s(null);
-	n(() => y ? void 0 : Ae(), [y]), n(() => y ? void 0 : () => U().getState().setPicking(null), [y]), n(() => {
-		!y && !D && U().getState().setPicking(null);
-	}, [y, D]);
-	let j = S(v.getParams(), x), M = j.channels[T], N = A ?? de(M), P = w && w.photoId === b ? w.readback : null, L = i(() => P ? pe(P.data, P.width, P.height, j.linear) : null, [P, j.linear]), R = () => S(v.getParams(), x), z = (e) => v.setParams(ie(e)), B = (e) => v.commit(`Tone Levels ${e}`), V = (e) => {
-		let t = R();
-		z(o(t, T, e(t.channels[T])));
-	}, H = (e) => {
-		let t = O.current;
+function Ye() {
+	let { useEffect: n, useMemo: i, useRef: a, useState: s } = P().react, { Button: c, Row: l, Section: u, SegmentedControl: d, Select: f, Stack: p, TextInput: m, Toggle: ee, tokens: te } = P().ui, { AutoButton: h, PickerIcon: g, MarkerStrip: ne } = P().components, _ = P().stores.useDevelopStore, v = P().develop.useParamScope(), y = v.maskId !== null, b = _((e) => e.photoId), S = _((e) => re(e.params)), w = ie(S), T = V()((e) => e.frame), E = V()((e) => e.channel), D = V()((e) => e.scale), O = V()((e) => e.picking), k = P().develop.usePickDragHeld(), A = a(null), [pe, j] = s(null), [me, M] = s(null);
+	n(() => y ? void 0 : we(), [y]), n(() => y ? void 0 : () => V().getState().setPicking(null), [y]), n(() => {
+		!y && !k && V().getState().setPicking(null);
+	}, [y, k]);
+	let N = x(v.getParams(), S), I = N.channels[E], L = me ?? de(I), R = T && T.photoId === b ? T.readback : null, z = i(() => R ? fe(R.data, R.width, R.height, N.linear) : null, [R, N.linear]), B = () => x(v.getParams(), S), H = (e) => v.setParams(ae(e)), G = (e, t) => v.commit(`Tone Levels ${e}`, t ? { detail: t } : void 0), K = Me[E], q = (e) => {
+		let t = B();
+		H(o(t, E, e(t.channels[E])));
+	}, ve = (e) => {
+		let t = A.current;
 		if (t?.label !== e) return;
-		O.current = null, k(null);
-		let n = Ue(t.text);
-		n !== null && (V((e) => t.set(e, n)), B(e.toLowerCase()));
-	}, be = {
-		"Low input": X(M.lowInput),
-		Gamma: Math.round(M.gamma * 100) / 100,
-		"High input": X(M.highInput),
-		"Low output": X(M.lowOutput),
-		"High output": X(M.highOutput)
-	}, W = (e) => fe?.label === e ? fe.text : String(be[e]), xe = Xe(Ze.map(W)), q = (e, t, n) => {
+		A.current = null, j(null);
+		let n = Be(t.text);
+		n !== null && (q((e) => t.set(e, n)), G(e.toLowerCase()));
+	}, ye = {
+		"Low input": C(I.lowInput),
+		Gamma: Math.round(I.gamma * 100) / 100,
+		"High input": C(I.highInput),
+		"Low output": C(I.lowOutput),
+		"High output": C(I.highOutput)
+	}, J = (e) => pe?.label === e ? pe.text : String(ye[e]), be = qe(Je.map(J)), Y = (e, t, n) => {
 		let r = (t) => {
-			O.current = {
+			A.current = {
 				label: e,
 				text: t,
 				set: n
-			}, k({
+			}, j({
 				label: e,
 				text: t
 			});
 		};
-		return I(m, {
+		return F(m, {
 			"aria-label": e,
 			title: e,
 			inputMode: "decimal",
-			value: W(e),
+			value: J(e),
 			"data-own-escape": "",
 			style: {
-				width: xe,
+				width: be,
 				flex: "0 1 auto",
 				minWidth: 0,
-				padding: Je,
-				textOverflow: Ge(W(e)) > Ke ? "ellipsis" : void 0
+				padding: Ge,
+				textOverflow: He(J(e)) > Ue ? "ellipsis" : void 0
 			},
 			onChange: r,
-			onBlur: () => H(e),
+			onBlur: () => ve(e),
 			onKeyDown: (n) => {
-				if (n.key === "Enter") H(e);
-				else if (n.key === "Escape") n.stopPropagation(), O.current = null, k(null), n.currentTarget.blur();
+				if (n.key === "Enter") ve(e);
+				else if (n.key === "Escape") n.stopPropagation(), A.current = null, j(null), n.currentTarget.blur();
 				else if (n.key === "ArrowUp" || n.key === "ArrowDown") {
 					n.preventDefault();
-					let i = Ue(O.current?.label === e ? O.current.text : W(e)) ?? be[e];
-					r(String(We(i, t, n.key === "ArrowUp")));
+					let i = Be(A.current?.label === e ? A.current.text : J(e)) ?? ye[e];
+					r(String(Ve(i, t, n.key === "ArrowUp")));
 				}
 			}
 		});
-	}, Se = (e) => I("span", { style: {
+	}, xe = (e) => F("span", { style: {
 		display: "inline-block",
 		width: 9,
 		height: 9,
-		background: Be[e],
+		background: Ne[e],
 		border: `1px solid ${te.border}`
-	} }), J = (e, t) => {
-		let n = E?.point === e && E.scope === t;
-		return I(c, {
+	} }), X = (e, t) => {
+		let n = O?.point === e && O.scope === t;
+		return F(c, {
 			size: "sm",
 			active: n,
 			"aria-pressed": n,
-			title: `${Ve[t][e]} (Esc cancels)`,
-			"aria-label": Ve[t][e],
-			onClick: () => U().getState().setPicking(n ? null : {
+			title: `${Pe[t][e]} (Esc cancels)`,
+			"aria-label": Pe[t][e],
+			onClick: () => V().getState().setPicking(n ? null : {
 				point: e,
 				scope: t
 			})
-		}, I(l, {
+		}, F(l, {
 			gap: 4,
 			align: "center"
-		}, I(g, { size: 12 }), Se(e)));
+		}, F(g, { size: 12 }), xe(e)));
 	}, Ce = async () => {
-		let e = G(_.getState());
+		let e = U(_.getState());
 		if (!e) return;
-		let t = U().getState().frame, n = t && K(t.signature, e) ? t.readback : null;
+		let t = V().getState().frame, n = t && W(t.signature, e) ? t.readback : null;
 		if (!n) {
-			let e = await Oe(), t = G(_.getState());
-			if (!e || !t || !K(e.signature, t)) return;
+			let e = await Se(), t = U(_.getState());
+			if (!e || !t || !W(e.signature, t)) return;
 			n = e.readback;
 		}
-		let r = R();
-		z(Pe(r, pe(n.data, n.width, n.height, r.linear))), B("auto input levels");
-	}, we = (...e) => I(p, {
-		gap: 2,
-		style: { padding: "0 5px" }
-	}, ...e);
-	return I(p, {
+		let r = B();
+		H(De(r, fe(n.data, n.width, n.height, r.linear))), G("auto input levels", "All channels");
+	}, Z = (e) => F("div", { style: { padding: "0 5px" } }, e);
+	return F(p, {
 		gap: 6,
 		style: y ? void 0 : { padding: 12 }
-	}, y ? null : I(h, {
+	}, y ? null : F(h, {
 		title: "Auto input levels for all channels",
 		disabled: !b,
 		onClick: () => void Ce()
-	}), I(l, { gap: 6 }, I("div", { style: {
+	}), F(l, { gap: 6 }, F("div", { style: {
 		flex: "1 1 auto",
 		minWidth: 0
-	} }, I(f, {
-		value: T,
+	} }, F(f, {
+		value: E,
 		ariaLabel: "Channel",
 		options: e.map((e) => ({
 			value: e,
-			label: ze[e]
+			label: Me[e]
 		})),
-		onChange: (e) => U().getState().setChannel(He(e))
-	})), I(c, {
+		onChange: (e) => V().getState().setChannel(Fe(e))
+	})), F(c, {
 		size: "sm",
 		title: "Reset this channel's levels",
 		onClick: () => {
-			z(Re(R(), T)), B("reset channel");
+			H(je(B(), E)), G("reset channel", K);
 		}
-	}, "Reset")), I(d, {
+	}, "Reset")), F(d, {
 		size: "sm",
-		value: j.linear ? "linear" : "perceptual",
+		value: N.linear ? "linear" : "perceptual",
 		options: [{
 			value: "perceptual",
 			label: "Perceptual",
@@ -894,16 +801,16 @@ function Qe() {
 		}],
 		onChange: (e) => {
 			let t = e === "linear";
-			t !== R().linear && (z({
-				...R(),
+			t !== B().linear && (H({
+				...B(),
 				linear: t
-			}), B(t ? "linear" : "perceptual"));
+			}), G(t ? "linear" : "perceptual"));
 		}
-	}), I(u, {
+	}), F(u, {
 		title: "Input Levels",
-		right: y ? void 0 : I(d, {
+		right: y ? void 0 : F(d, {
 			size: "sm",
-			value: oe,
+			value: D,
 			options: [{
 				value: "linear",
 				label: "Lin",
@@ -913,84 +820,97 @@ function Qe() {
 				label: "Log",
 				title: "Logarithmic histogram"
 			}],
-			onChange: (e) => U().getState().setScale(e === "log" ? "log" : "linear")
+			onChange: (e) => V().getState().setScale(e === "log" ? "log" : "linear")
 		})
-	}, we(y ? null : I(_e, {
-		bins: L ? L[T] : null,
-		scale: oe,
-		channel: T,
-		axis: N
-	}), I(ve, {
-		background: he(j, T, N),
-		label: "Input levels"
-	}), I(ye, {
-		label: "Input levels handles",
-		positions: le(M),
-		axis: N,
-		onDrag: (e, t) => {
-			me((e) => e ?? N), V((n) => se(n, ae[e], t, C));
+	}, Z(F(ne, {
+		label: "Input levels",
+		handleLabels: Re,
+		values: le(I),
+		min: L.min,
+		max: L.max,
+		keyStep: 1 / 255,
+		formatValue: Le(I),
+		gradient: he(N, E, L),
+		backdrop: y ? void 0 : F(_e, {
+			bins: z ? z[E] : null,
+			scale: D,
+			channel: E,
+			axis: L
+		}),
+		onChange: (e, t) => {
+			t !== "span" && (M((e) => e ?? L), q((n) => se(n, oe[t], e[t], w)));
 		},
-		onRelease: () => {
-			me(null), B("input levels");
+		onCommit: () => {
+			M(null);
+			let e = B().channels[E];
+			G("input levels", `${K} input ${C(e.lowInput)}–${C(e.highInput)} · gamma ${Math.round(e.gamma * 100) / 100}`);
 		}
-	})), I(l, {
-		gap: Ye,
+	})), F(l, {
+		gap: Ke,
 		justify: "space-between"
-	}, q("Low input", 1, (e, t) => ({
+	}, Y("Low input", 1, (e, t) => ({
 		...e,
-		lowInput: r(t / 255, C.min, e.highInput)
-	})), q("Gamma", .01, (e, n) => ({
+		lowInput: r(t / 255, w.min, e.highInput)
+	})), Y("Gamma", .01, (e, n) => ({
 		...e,
 		gamma: r(n, t, 10)
-	})), q("High input", 1, (e, t) => ({
+	})), Y("High input", 1, (e, t) => ({
 		...e,
-		highInput: r(t / 255, e.lowInput, C.max)
-	}))), y ? null : I(l, {
+		highInput: r(t / 255, e.lowInput, w.max)
+	}))), y ? null : F(l, {
 		gap: 4,
 		justify: "space-between"
-	}, J("black", "channel"), J("white", "channel")), I(ee, {
-		checked: j.clampInput,
+	}, X("black", "channel"), X("white", "channel")), F(ee, {
+		checked: N.clampInput,
 		label: "Clamp input",
 		onChange: (e) => {
-			z({
-				...R(),
+			H({
+				...B(),
 				clampInput: e
-			}), B("clamp input");
+			}), G("clamp input");
 		}
-	})), I(u, { title: "Output Levels" }, we(I(ve, {
-		background: ge(T),
-		label: "Output levels"
-	}), I(ye, {
-		label: "Output levels handles",
-		positions: ue(M),
-		onDrag: (e, t) => V((n) => ce(n, e === 0 ? "low" : "high", t)),
-		onRelease: () => B("output levels")
-	})), I(l, {
+	})), F(u, { title: "Output Levels" }, Z(F(ne, {
+		label: "Output levels",
+		handleLabels: ze,
+		values: ue(I),
+		min: 0,
+		max: 1,
+		keyStep: 1 / 255,
+		formatValue: Ie,
+		gradient: ge(E),
+		onChange: (e, t) => {
+			t !== "span" && q((n) => ce(n, t === 0 ? "low" : "high", e[t]));
+		},
+		onCommit: () => {
+			let e = B().channels[E];
+			G("output levels", `${K} output ${C(e.lowOutput)}–${C(e.highOutput)}`);
+		}
+	})), F(l, {
 		gap: 4,
 		justify: "space-between"
-	}, q("Low output", 1, (e, t) => ({
+	}, Y("Low output", 1, (e, t) => ({
 		...e,
 		lowOutput: r(t / 255, 0, 1)
-	})), q("High output", 1, (e, t) => ({
+	})), Y("High output", 1, (e, t) => ({
 		...e,
 		highOutput: r(t / 255, 0, 1)
-	}))), I(ee, {
-		checked: j.clampOutput,
+	}))), F(ee, {
+		checked: N.clampOutput,
 		label: "Clamp output",
 		onChange: (e) => {
-			z({
-				...R(),
+			H({
+				...B(),
 				clampOutput: e
-			}), B("clamp output");
+			}), G("clamp output");
 		}
-	})), y ? null : I(u, { title: "All Channels" }, I(l, {
+	})), y ? null : F(u, { title: "All Channels" }, F(l, {
 		gap: 4,
 		justify: "space-between"
-	}, J("black", "all"), J("grey", "all"), J("white", "all"))));
+	}, X("black", "all"), X("grey", "all"), X("white", "all"))));
 }
 //#endregion
 //#region src/picker.ts
-function $e(e, t, n) {
+function Xe(e, t, n) {
 	if (t < 2 || n < 2) return null;
 	let r = e.x / t, i = e.y / n;
 	return r < 0 || r > 1 || i < 0 || i > 1 ? null : {
@@ -998,7 +918,7 @@ function $e(e, t, n) {
 		y: i
 	};
 }
-function et(e, t, n, r, i, a) {
+function Ze(e, t, n, r, i, a) {
 	let o = [
 		0,
 		0,
@@ -1015,28 +935,28 @@ function et(e, t, n, r, i, a) {
 		o[2] / s
 	];
 }
-function tt(e, t, n, r, i, o) {
-	return et(e, t, n, r, i, o ? (e) => a(e / 255) : (e) => e / 255);
+function Qe(e, t, n, r, i, o) {
+	return Ze(e, t, n, r, i, o ? (e) => a(e / 255) : (e) => e / 255);
 }
-var nt = (e, t, n) => ({
+var $e = (e, t, n) => ({
 	px: Math.min(t - 1, Math.floor(e.x * t)),
 	py: Math.min(n - 1, Math.floor(e.y * n))
 });
-function rt(e, t) {
-	let { px: n, py: r } = nt(t, e.width, e.height);
-	return et(e.data, e.width, e.height, n, r, (e) => e);
+function et(e, t) {
+	let { px: n, py: r } = $e(t, e.width, e.height);
+	return Ze(e.data, e.width, e.height, n, r, (e) => e);
 }
-var it = {
+var tt = {
 	black: "black point",
 	grey: "grey point",
 	white: "white point"
 };
-function at(e, t) {
-	let n = F().stores.useDevelopStore.getState(), r = U().getState(), i = S(n.paramBag, ne(n.params));
-	n.setDynParams(ie(Le(i, e.point, e.scope, r.channel, t))), n.commitEdit(`Tone Levels pick ${it[e.point]}`), r.setPicking(null);
+function nt(e, t) {
+	let n = P().stores.useDevelopStore.getState(), r = V().getState(), i = x(n.paramBag, re(n.params));
+	n.setDynParams(ae(Ae(i, e.point, e.scope, r.channel, t))), n.commitEdit(`Tone Levels pick ${tt[e.point]}`), r.setPicking(null);
 }
-function ot(e, t) {
-	let { width: n, height: r } = e, { px: i, py: a } = nt(t, n, r), o = Math.max(0, i - 2), s = Math.max(0, a - 2), c = Math.min(n - 1, i + 2) - o + 1, l = Math.min(r - 1, a + 2) - s + 1, u = new OffscreenCanvas(c, l).getContext("2d", { willReadFrequently: !0 });
+function rt(e, t) {
+	let { width: n, height: r } = e, { px: i, py: a } = $e(t, n, r), o = Math.max(0, i - 2), s = Math.max(0, a - 2), c = Math.min(n - 1, i + 2) - o + 1, l = Math.min(r - 1, a + 2) - s + 1, u = new OffscreenCanvas(c, l).getContext("2d", { willReadFrequently: !0 });
 	return u ? (u.drawImage(e, o, s, c, l, 0, 0, c, l), {
 		data: u.getImageData(0, 0, c, l).data,
 		width: c,
@@ -1045,87 +965,94 @@ function ot(e, t) {
 		cy: a - s
 	}) : null;
 }
-function st(e, t) {
-	return U().getState().picking === e && F().stores.useDevelopStore.getState().photoId === t;
+function it(e, t) {
+	return V().getState().picking === e && P().stores.useDevelopStore.getState().photoId === t;
 }
-async function ct(e, t) {
-	let [n, r] = await Promise.all([Se(), we(t)]);
+async function at(e, t) {
+	let [n, r] = await Promise.all([q(), J(t)]);
 	try {
-		let i = $e(e, n.width, n.height);
+		let i = Xe(e, n.width, n.height);
 		if (!i) return null;
-		if (r) return rt(r, i);
-		let a = ot(n, i);
-		return a && tt(a.data, a.width, a.height, a.cx, a.cy, t);
+		if (r) return et(r, i);
+		let a = rt(n, i);
+		return a && Qe(a.data, a.width, a.height, a.cx, a.cy, t);
 	} finally {
 		n.close();
 	}
 }
-async function lt(e, t) {
+async function ot(e, t) {
 	try {
-		let n = F().stores.useDevelopStore.getState(), r = await ct(e, S(n.paramBag).linear);
-		r && st(t, n.photoId) && at(t, r);
+		let n = P().stores.useDevelopStore.getState(), r = await at(e, x(n.paramBag).linear);
+		r && it(t, n.photoId) && nt(t, r);
 	} catch (e) {
 		console.warn("[tone-levels] pick failed:", e);
 	}
 }
-function ut(e) {
-	return { onPress: (t) => void lt(t, e) };
+function st(e) {
+	return { onPress: (t) => void ot(t, e) };
 }
-function dt() {
-	return U().subscribe((e, t) => {
-		e.picking !== t.picking && F().develop.setPickDrag(e.picking ? ut(e.picking) : null);
+function ct() {
+	return V().subscribe((e, t) => {
+		e.picking !== t.picking && P().develop.setPickDrag(e.picking ? st(e.picking) : null);
 	});
 }
 //#endregion
 //#region src/stage.ts
-function ft(e) {
+function lt(e) {
 	let t = e.toPrecision(10);
 	if (!t.includes("e")) return t.includes(".") ? t : `${t}.0`;
 	let [n, r] = t.split("e");
 	return `${n.includes(".") ? n : `${n}.0`}e${r}`;
 }
-var pt = "\nfloat tlMap(float v, float lo, float hi, float ci, float ig, float olo, float ohi, float co) {\n  v = hi != lo ? (v - lo) / (hi - lo) : v - lo;\n  if (ci > 0.5) v = clamp(v, 0.0, 1.0);\n  if (ig != 1.0 && v > 0.0) v = pow(v, ig);\n  v = ohi >= olo ? v * (ohi - olo) + olo : olo - v * (olo - ohi);\n  if (co > 0.5) v = clamp(v, 0.0, 1.0);\n  return v;\n}\nvec3 tlDecode(vec3 y) {\n  vec3 a = abs(y);\n  return sign(y) * mix(a / 12.92, pow((a + 0.055) / 1.055, vec3(2.4)), step(0.04045, a));\n}\nvec3 tlEncode(vec3 x) {\n  vec3 a = abs(x);\n  return sign(x) * mix(a * 12.92, 1.055 * pow(a, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, a));\n}\n", mt = (e, t) => {
+var ut = "\nfloat tlMap(float v, float lo, float hi, float ci, float ig, float olo, float ohi, float co) {\n  v = hi != lo ? (v - lo) / (hi - lo) : v - lo;\n  if (ci > 0.5) v = clamp(v, 0.0, 1.0);\n  if (ig != 1.0 && v > 0.0) v = pow(v, ig);\n  v = ohi >= olo ? v * (ohi - olo) + olo : olo - v * (olo - ohi);\n  if (co > 0.5) v = clamp(v, 0.0, 1.0);\n  return v;\n}\nvec3 tlDecode(vec3 y) {\n  vec3 a = abs(y);\n  return sign(y) * mix(a / 12.92, pow((a + 0.055) / 1.055, vec3(2.4)), step(0.04045, a));\n}\nvec3 tlEncode(vec3 x) {\n  vec3 a = abs(x);\n  return sign(x) * mix(a * 12.92, 1.055 * pow(a, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, a));\n}\n", dt = (e, t) => {
 	let n = g.find((t) => t.key === e);
 	if (!n) throw Error(`[tone-levels] no spec for ${e}`);
-	let { min: r, max: i } = b(n, t);
-	return `clamp(${e}, ${ft(r)}, ${ft(i)})`;
-}, Z = (e, t, n) => {
-	let r = (t) => mt(`${e}${t}`, n);
+	let { min: r, max: i } = y(n, t);
+	return `clamp(${e}, ${lt(r)}, ${lt(i)})`;
+}, Q = (e, t, n) => {
+	let r = (t) => dt(`${e}${t}`, n);
 	return `tlMap(${t}, ${r("LowInput")}, ${r("HighInput")}, clampInput, 1.0 / ${r("Gamma")}, ${r("LowOutput")}, ${r("HighOutput")}, clampOutput)`;
-}, ht = (e) => `    v = vec3(${Z("red", "v.r", e)}, ${Z("green", "v.g", e)}, ${Z("blue", "v.b", e)});
-    v = vec3(${Z("value", "v.r", e)}, ${Z("value", "v.g", e)}, ${Z("value", "v.b", e)});`, gt = `
+}, ft = (e) => `    v = vec3(${Q("red", "v.r", e)}, ${Q("green", "v.g", e)}, ${Q("blue", "v.b", e)});
+    v = vec3(${Q("value", "v.r", e)}, ${Q("value", "v.g", e)}, ${Q("value", "v.b", e)});`, pt = `
 {
-  if (${g.map((e) => `${e.key} != ${ft(e.default)}`).join(" || ")}) {
+  if (${g.map((e) => `${e.key} != ${lt(e.default)}`).join(" || ")}) {
     vec3 v = linear > 0.5 ? tlDecode(c) : c;
 #if SL_PROCESS_VERSION >= 2
-${ht(2)}
+${ft(2)}
 #else
-${ht(1)}
+${ft(1)}
 #endif
     c = linear > 0.5 ? tlEncode(v) : v;
   }
 }
-`;
-function _t() {
-	return g.map((e) => ({
-		key: e.key,
-		glslType: "float",
-		default: e.default,
-		range: {
-			...e.full,
-			step: e.step
-		},
-		label: e.label
-	}));
+`, mt = (e) => u.includes(e) ? { options: ["Off", "On"] } : e.endsWith("Gamma") ? void 0 : {
+	scale: 255,
+	decimals: 1
+};
+function ht() {
+	return g.map((e) => {
+		let t = mt(e.key);
+		return {
+			key: e.key,
+			glslType: "float",
+			default: e.default,
+			range: {
+				...e.full,
+				step: e.step
+			},
+			label: e.label,
+			...t ? { display: t } : {}
+		};
+	});
 }
-function vt() {
+function gt() {
 	return {
 		id: c,
 		name: "Tone Levels",
 		phase: "display-adjust",
-		glsl: gt,
-		helpers: pt,
-		uniforms: _t(),
+		glsl: pt,
+		helpers: ut,
+		uniforms: ht(),
 		presetScope: "global",
 		space: { encoding: "perceptual" },
 		mask: { maskable: !0 },
@@ -1134,16 +1061,16 @@ function vt() {
 }
 //#endregion
 //#region src/index.ts
-var yt = `${s}.panel`, Q = null, $ = null;
-function bt() {
-	let e = F().stores.useDevelopStore.getState();
-	e.setDynParams(C()), e.commitEdit("Tone Levels reset");
+var _t = `${s}.panel`, vt = null, $ = null;
+function yt() {
+	let e = P().stores.useDevelopStore.getState();
+	e.setDynParams(S()), e.commitEdit("Tone Levels reset", { detail: "All settings" });
 }
-function xt(e) {
-	P(e), be(), Q = e, e.registerProcessingStage(vt()), e.registerPanel({
-		id: yt,
+function bt(e) {
+	N(e), B(), vt = e, e.registerProcessingStage(gt()), e.registerPanel({
+		id: _t,
 		title: "Tone Levels",
-		component: Qe,
+		component: Ye,
 		defaultDock: {
 			module: "develop",
 			direction: "right",
@@ -1151,25 +1078,25 @@ function xt(e) {
 			width: 268
 		},
 		modules: ["develop"],
-		onReset: bt,
+		onReset: yt,
 		mask: {
-			component: Qe,
-			owns: _.map(y)
+			component: Ye,
+			owns: ne.map(v)
 		}
-	}), $ = dt();
+	}), $ = ct();
 }
-function St() {
-	let e = Q;
+function xt() {
+	let e = vt;
 	if (e) {
-		Q = null;
+		vt = null;
 		try {
-			U().getState().setPicking(null), $?.(), $ = null, e.unregisterProcessingStage(c);
+			V().getState().setPicking(null), $?.(), $ = null, e.unregisterProcessingStage(c);
 		} catch (e) {
 			console.warn("[tone-levels] deactivate failed:", e);
 		}
 	}
 }
 //#endregion
-export { xt as activate, St as deactivate };
+export { bt as activate, xt as deactivate };
 
 //# sourceMappingURL=index.js.map
