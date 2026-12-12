@@ -150,7 +150,13 @@ export interface Rig {
   inMask(bag?: Record<string, unknown>): StoreApi<{ bag: Record<string, unknown> }>;
   /** The props the marker strip named `label` last rendered with. */
   markerStrip(label: string): MarkerStripProps;
+  /** Every key the extension asked api.i18n for, in any language. */
+  asked: Set<string>;
 }
+
+/** Fills `{name}` placeholders the way core does; plural forms aren't needed here. */
+const fill = (text: string, values?: Readonly<Record<string, string | number>>): string =>
+  text.replace(/\{(\w+)\}/g, (token, name: string) => (values?.[name] === undefined ? token : String(values[name])));
 
 /** `bitmap` answers captureFrame and renderPhotoFrame; without it they never
  *  settle. `float` answers captureFloatFrame; without it the host has none, as
@@ -159,8 +165,14 @@ export function fakeApi(
   bag: Record<string, unknown> = {},
   bitmap?: () => Promise<ImageBitmap>,
   float?: () => Promise<FloatFrame | null>,
+  { language = "en", messages = {} as Record<string, string> } = {},
 ): Rig {
   markerStrips.clear();
+  const asked = new Set<string>();
+  const t = (key: string, values?: Readonly<Record<string, string | number>>): string => {
+    asked.add(key);
+    return fill(messages[key] ?? key, values);
+  };
   const commits: string[] = [];
   const details: string[] = [];
   const captures: Record<string, unknown>[] = [];
@@ -207,6 +219,13 @@ export function fakeApi(
     version: 1,
     extensionId: "tone-levels",
     react: React,
+    i18n: {
+      t,
+      useT: () => t,
+      language: () => language,
+      useLanguage: () => language,
+      onChange: () => () => {},
+    },
     registerProcessingStage: (c) => void stages.push(c),
     unregisterProcessingStage: (id) => void unregisteredStages.push(id),
     registerPanel: (c) => void panels.push(c),
@@ -274,5 +293,6 @@ export function fakeApi(
       if (!props) throw new Error(`no marker strip "${label}"`);
       return props;
     },
+    asked,
   };
 }

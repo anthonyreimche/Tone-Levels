@@ -53,13 +53,14 @@ interface HistogramViewProps {
 export function HistogramView({ bins, scale, channel, axis = UNIT }: HistogramViewProps) {
   const { useMemo } = api().react;
   const { tokens } = api().ui;
+  const t = api().i18n.useT();
   const fill = channel === "value" ? tokens.textSecondary : CHANNEL_COLOR[channel];
   const path = useMemo(() => (bins ? histogramPath(spikeHeights(bins, scale), BINS, PLOT_HEIGHT) : null), [bins, scale]);
   return h(
     "svg",
     {
       role: "img",
-      "aria-label": "Histogram",
+      "aria-label": t("Histogram"),
       viewBox: `${axis.min * BINS} 0 ${(axis.max - axis.min) * BINS} ${PLOT_HEIGHT}`,
       preserveAspectRatio: "none",
       style: { display: "block", width: "100%", height: PLOT_HEIGHT },

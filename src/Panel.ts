@@ -115,6 +115,7 @@ export function LevelsPanel() {
   const { Button, Row, Section, SegmentedControl, Select, Stack, TextInput, Toggle, tokens } = api().ui;
   const { AutoButton, PickerIcon, MarkerStrip } = api().components;
   const dev = api().stores.useDevelopStore;
+  const t = api().i18n.useT();
   const scope = api().develop.useParamScope();
   const inMask = scope.maskId !== null;
   const photoId = dev((s) => s.photoId);
@@ -187,8 +188,8 @@ export function LevelsPanel() {
       setDraft({ label, text });
     };
     return h(TextInput, {
-      "aria-label": label,
-      title: label,
+      "aria-label": t(label),
+      title: t(label),
       inputMode: "decimal",
       value: fieldText(label),
       "data-own-escape": "",
@@ -241,8 +242,8 @@ export function LevelsPanel() {
         size: "sm",
         active: armed,
         "aria-pressed": armed,
-        title: `${PICK_TITLE[scope][point]} (Esc cancels)`,
-        "aria-label": PICK_TITLE[scope][point],
+        title: t("{action} (Esc cancels)", { action: t(PICK_TITLE[scope][point]) }),
+        "aria-label": t(PICK_TITLE[scope][point]),
         onClick: () => store().getState().setPicking(armed ? null : { point, scope }),
       },
       h(Row, { gap: 4, align: "center" }, h(PickerIcon, { size: 12 }), swatch(point)),
@@ -272,7 +273,7 @@ export function LevelsPanel() {
   return h(
     Stack,
     { gap: 6, style: inMask ? undefined : { padding: 12 } },
-    inMask ? null : h(AutoButton, { title: "Auto input levels for all channels", disabled: !photoId, onClick: () => void autoLevels() }),
+    inMask ? null : h(AutoButton, { title: t("Auto input levels for all channels"), disabled: !photoId, onClick: () => void autoLevels() }),
     h(
       Row,
       { gap: 6 },
@@ -281,8 +282,8 @@ export function LevelsPanel() {
         { style: { flex: "1 1 auto", minWidth: 0 } },
         h(Select, {
           value: channel,
-          ariaLabel: "Channel",
-          options: CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] })),
+          ariaLabel: t("Channel"),
+          options: CHANNELS.map((c) => ({ value: c, label: t(CHANNEL_LABEL[c]) })),
           onChange: (v: string) => store().getState().setChannel(asChannel(v)),
         }),
       ),
@@ -290,7 +291,7 @@ export function LevelsPanel() {
         Button,
         {
           size: "sm",
-          title: "Reset this channel's levels",
+          title: t("Reset this channel's levels"),
           onClick: () => {
             apply(resetChannel(live(), channel));
             commit("reset channel", channelName);
@@ -298,15 +299,15 @@ export function LevelsPanel() {
         },
         // One word: "Reset Channel" squeezed the Channel select to its first
         // letter in a narrow dock under Larger text, and wrapped.
-        "Reset",
+        t("Reset"),
       ),
     ),
     h(SegmentedControl, {
       size: "sm",
       value: p.linear ? "linear" : "perceptual",
       options: [
-        { value: "perceptual", label: "Perceptual", title: "Work on display-encoded values" },
-        { value: "linear", label: "Linear", title: "Work on linear light" },
+        { value: "perceptual", label: t("Perceptual"), title: t("Work on display-encoded values") },
+        { value: "linear", label: t("Linear"), title: t("Work on linear light") },
       ],
       onChange: (v: string) => {
         const linear = v === "linear";
@@ -318,7 +319,7 @@ export function LevelsPanel() {
     h(
       Section,
       {
-        title: "Input Levels",
+        title: t("Input Levels"),
         // The histogram's own scale, over it; beside Perceptual and Linear it
         // took a row of its own in a narrow dock.
         right: inMask
@@ -327,16 +328,16 @@ export function LevelsPanel() {
               size: "sm",
               value: scale,
               options: [
-                { value: "linear", label: "Lin", title: "Linear histogram" },
-                { value: "log", label: "Log", title: "Logarithmic histogram" },
+                { value: "linear", label: t("Lin"), title: t("Linear histogram") },
+                { value: "log", label: t("Log"), title: t("Logarithmic histogram") },
               ],
               onChange: (v: string) => store().getState().setScale(v === "log" ? "log" : "linear"),
             }),
       },
       gutter(
         h(MarkerStrip, {
-          label: "Input levels",
-          handleLabels: INPUT_HANDLE_LABELS,
+          label: t("Input levels"),
+          handleLabels: INPUT_HANDLE_LABELS.map((l) => t(l)),
           values: inputHandlePositions(ch),
           min: axis.min,
           max: axis.max,
@@ -367,7 +368,7 @@ export function LevelsPanel() {
       inMask ? null : h(Row, { gap: 4, justify: "space-between" }, pickButton("black", "channel"), pickButton("white", "channel")),
       h(Toggle, {
         checked: p.clampInput,
-        label: "Clamp input",
+        label: t("Clamp input"),
         onChange: (checked: boolean) => {
           apply({ ...live(), clampInput: checked });
           commit("clamp input");
@@ -376,11 +377,11 @@ export function LevelsPanel() {
     ),
     h(
       Section,
-      { title: "Output Levels" },
+      { title: t("Output Levels") },
       gutter(
         h(MarkerStrip, {
-          label: "Output levels",
-          handleLabels: OUTPUT_HANDLE_LABELS,
+          label: t("Output levels"),
+          handleLabels: OUTPUT_HANDLE_LABELS.map((l) => t(l)),
           values: outputHandlePositions(ch),
           min: 0,
           max: 1,
@@ -405,7 +406,7 @@ export function LevelsPanel() {
       ),
       h(Toggle, {
         checked: p.clampOutput,
-        label: "Clamp output",
+        label: t("Clamp output"),
         onChange: (checked: boolean) => {
           apply({ ...live(), clampOutput: checked });
           commit("clamp output");
@@ -414,7 +415,7 @@ export function LevelsPanel() {
     ),
     inMask ? null : h(
       Section,
-      { title: "All Channels" },
+      { title: t("All Channels") },
       // Named in their tooltips: three words would wrap a narrow dock.
       h(Row, { gap: 4, justify: "space-between" }, pickButton("black", "all"), pickButton("grey", "all"), pickButton("white", "all")),
     ),

@@ -66,6 +66,10 @@ Esc puts back the value you started from instead.
 - No Alpha channel, no "Edit these Settings as Curves", no levels files from
   other programs: Safelight presets carry Tone Levels' settings.
 
+## Languages
+
+From 1.3.0, on Safelight 3.2.11 or newer, the panel follows Safelight's language: English, French, German, Simplified Chinese and Traditional Chinese. The translations are in `locales/`, keyed by the English text. Undo's step names stay in English, because they are saved with the edit.
+
 ## Development
 
 ```bash
